@@ -6,9 +6,11 @@
 //   Reading      — inner ring = group process, outer ring = the processes of that group.
 //   Interaction  — click a group to zoom into its processes; click the centre or "All groups" to go back.
 //   Small slices — merged into "Others" in the ring; the list on the right lists every process when zoomed.
-//   Labels       — each slice shows its time with the unit (days / hours) on a second line inside the ring when the slice is wide enough for the text.
+//   Labels       — each slice shows its time with the unit (days / hours) on a second line inside the ring when the slice is wide enough
+//                  for the text (back at the user's request 2026-11-03). The centre shows no total.
 //   Scope        — follows Scope, Basis and Unit above. The PO group is left out when Scope = PO Released.
-// Gross = span of the activity (first start → last stop); Nett = SUM(NET_LEADTIME). Data: /api/lead-time/analysis.
+// Gross / Nett = the ltSplitSql split (lib/queries.ts), the same as the plant table and the PO table: the slices add up
+// to the Lead Time card's gross / nett per PO. Data: /api/lead-time/analysis.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -148,7 +150,7 @@ export function ProcessSunburst({ activities, basis, scope, unit, onlyActivity, 
           { label: "Interaction", text: "Click a group to zoom into its processes; click the centre or \"All groups\" to go back." },
           { label: "Small slices", text: "Merged into \"Others\" in the ring; the list on the right shows every process when zoomed." },
           { label: "Scope", text: "Follows Scope, Basis and Unit above. The PO group is left out for PO Released." },
-          { label: "Gross / Nett", text: "Gross = span of each activity (first start → last stop). Nett = active time. Parallel activities make the total larger than the lead time." },
+          { label: "Gross / Nett", text: "Gross = the PO's lead time split over its processes: when processes run in parallel, the time goes to the one that started last. Nett = the same split from the first Weighing to Receive NDC, without PO and WIP. Either way the slices add up to the Lead Time card." },
         ]} />
       </div>
 
@@ -175,12 +177,16 @@ export function ProcessSunburst({ activities, basis, scope, unit, onlyActivity, 
               {/* Value of each slice inside the ring (time in the chosen unit); hidden on slices too narrow for the text */}
               {drawnInner.map((s) => <SliceLabel key={`l-${s.key}`} s={s} r0={R_IN0} r1={R_IN1} unit={unit} />)}
               {drawnOuter.map((s) => <SliceLabel key={`l-${s.key}`} s={s} r0={R_OUT0} r1={R_OUT1} unit={unit} />)}
-              {/* Centre: total (or the zoomed group); click to go back */}
+              {/* Centre: no total (it read as a second average next to the Lead Time card, user 2026-11-03);
+                  zoomed = the group name, click to go back */}
               <g key={zoom ?? "all"} onClick={() => setZoom(null)} className={`ui-fade-in ${zoomed ? "cursor-pointer" : ""}`}>
                 <circle cx={C} cy={C} r={R_IN0 - 3} fill="white" />
-                <text x={C} y={C - 4} textAnchor="middle" style={{ fontSize: 26, fontWeight: 700, fill: "#101828" }}>{fmtLt(ringTotal, unit)}</text>
-                <text x={C} y={C + 14} textAnchor="middle" style={{ fontSize: 11, fill: "#475467", fontWeight: 700 }}>{unit}</text>
-                <text x={C} y={C + 28} textAnchor="middle" style={{ fontSize: 9.5, fill: "#98a2b3" }}>{zoomed ? `${zoomed.label} · back` : "total time"}</text>
+                {zoomed && (
+                  <>
+                    <text x={C} y={C - 2} textAnchor="middle" style={{ fontSize: 11, fill: "#475467", fontWeight: 700 }}>{zoomed.label}</text>
+                    <text x={C} y={C + 12} textAnchor="middle" style={{ fontSize: 9.5, fill: "#98a2b3" }}>‹ back</text>
+                  </>
+                )}
               </g>
             </svg>
             {hover && (

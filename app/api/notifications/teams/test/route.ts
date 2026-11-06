@@ -5,7 +5,7 @@ import { sendGraphAlerts, resolveToken, sendCardTo } from "@/lib/graph/teams";
 import { sendTeamsAlerts, buildAlertCard, alertSummary } from "@/lib/alerts/teams";
 import { getTeamsSettings } from "@/lib/settings";
 import { isServerAdmin } from "@/lib/serverAdmin";
-import { normalizeRecipient, type RecipientConfig } from "@/lib/notifications/store";
+import type { RecipientConfig } from "@/lib/notifications/store";
 import { sendTestSummaries, dashboardUrl } from "@/lib/notifications/run";
 
 // A summary test reads the KPI snapshot and calls the AI
@@ -29,17 +29,11 @@ export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   // Sends from the connected sender to the recipients in the body: admins only, like saving them.
-  if (!isServerAdmin(session.user?.email)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await isServerAdmin(session.user?.email))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const body = await req.json().catch(() => ({})) as {
-    kind?: "alert" | "summary";
-    recipients?: Array<Partial<RecipientConfig> & { email: string }>;
-  };
+  const body = await req.json().catch(() => ({})) as { kind?: "alert" | "summary" };
 
-  // Recipients being edited in Settings (may be unsaved) > saved ones
-  const recipients: RecipientConfig[] = Array.isArray(body.recipients) && body.recipients.length > 0
-    ? body.recipients.filter((r) => typeof r?.email === "string").map(normalizeRecipient)
-    : (await getTeamsSettings()).recipients;
+  const recipients: RecipientConfig[] = (await getTeamsSettings()).recipients;
 
   const fail = (errors: string[]) => NextResponse.json(
     { error: errors.join("; "), hint: errors[0]?.includes("token") ? "sign-out-signin" : undefined },

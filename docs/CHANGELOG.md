@@ -4,6 +4,51 @@ Derived from git log and conversation history. Most recent changes first.
 
 ---
 
+## 2026-11-06
+
+### Fixed
+- **Metric Trend follows the Productivity card toggle with the card's numbers** (Overview Strategic): the dropdown has one **Productivity** entry; the card's E2E / Mixing / Filpac toggle picks which one it shows (`productivityMode`), and the unit chip follows (pcs/mh · kg/mh · pcs/mh). Mixing and Filpac now use the card's rule (`getStageProductivity`: Σ qty / Σ manhour, kg/mh and pcs/mh) per week / month, with an exact "All plants" line, so Overall is no longer empty and the last point equals the card (checked on Snowflake, weeks of 19 Oct – 2 Nov). The chart no longer treats them as percentages. Trend cache v11.
+
+## 2026-11-03
+
+### Added
+- **Dashboard access list** (Settings → Admin): admins choose *Everyone at Paracorp* or *Only people on the list*, add / remove people and other admins. Checked at sign-in and on every session read (removed people are signed out within 30 s); denied accounts see why on the login page. `ADMIN_EMAILS` still works and shows as server config. `lib/access.ts`, `/api/settings/access`.
+- **Top Line by Output: Line filter** (multi-select with search, table header). Narrows the rows only: Header filters, FG / Bulk and the Output click filter still reach the table, and % Contrib stays a share of the whole section. Resets on FG / Bulk.
+
+### Fixed
+- **Lead Time per Line follows Gross / Nett** (filter contract audit): the bubble's lead time was always gross; `/api/lead-time/lines` now takes `metric` and the y axis shows the average gross or nett per PO of the line (SCI04 YTD: 16.48 d gross, 3.38 d nett). The SKU per Line table keeps the process time at the line.
+- **Distribution histogram refetches on Refresh** (Lead Time page).
+- **Blob store saves** (access list, Teams settings): every conditional write failed with "ETag mismatch" — the ETag now comes from `head()`, and a real conflict retries. Save errors in Settings → Admin are in plain words.
+
+### Changed
+- **Nett lead time redefined** (user definition): first Weighing → last Receive NDC minus WIP time; WAITING counts, PO is outside. POs without Weighing start at their first non-PO / non-WIP activity. Network YTD 5.03 → 2.34 d (J2 2.48, J4 2.59, J6 1.96, J1 1.85). One rule everywhere (`ltSplitSql` NETT_MIN, `ltNettPerPoSql`): card, plant / PO tables (columns add up to Nett), histogram, sunburst, Pareto, box plot, composition, Top SKU, scatter, line bubble, AI context, chat, Teams. Cache keys bumped (lead-time routes, kpi v17, AI summary v8, AI risks v4).
+- **Sunburst centre has no total** (Lead Time page): the number read as a second average next to the Lead Time card. Zoomed into a group, the centre shows the group name and "‹ back".
+- **Sunburst slice values are back** (time + unit inside each slice wide enough for the text), reverting the 2026-11-02 removal at the user's request.
+- **Lead Time per PO** says which lead time its process columns add up to ("Process columns add up to Gross / Nett", like the plant table); the ⓘ no longer claims they can exceed the lead time.
+
+## 2026-11-02
+
+### Fixed
+- **Top Line by Output empty on FG**: `/api/dashboard/output-line` ran the FG query but returned no response (the return was lost in 5e3f608 when the Bulk branch was added).
+
+### Changed
+- **Production day 07:00 → 07:00 WIB.** Every date filter, Header preset and week / month bucket counts a timestamp before 07:00 in the previous day, so weeks start Monday 07:00 (`lib/productionDay.ts`). "Today" before 07:00 still shows the previous day. Output is unchanged: its `CORRECTION_DATE` has no time.
+- **Output FG breakdowns read the FG datamart.** Per line, brand, variant, SKU group, top SKU, form, SKU & PO counts and the Output trend (Overview and Tactical) read `DATAMART_PRODUCTION_OUTPUT_FG` on `CORRECTION_DATE` (`fgRows()`), the same rows as the card, so every breakdown adds up to the card total. Fixes the per-line chart, which counted a PO on every line of its route (LWO01 = 224 M pcs YTD vs 349 M total) and now shows filling / packing lines; rows without a line show as "(Not set)".
+- **Output plant = the plant of its form** (LIQUID → J2, SEMISOLID → J4, POWDER → J1, J6), since the datamarts have no PLANT column. Plant filter, Output per Plant donut (replaces the Output per Form donut, which showed the same split), Metric Trend By plant (FG and Bulk) and the AI plant drivers all use it and add up to the card. Before, plant came from the FG process order in the lead time data (FG ~1%, Bulk ~0.4% of kg unmatched).
+- **Lead time breakdown adds up.** Plant table, PO table and sunburst share one split (`ltSplitSql`): gross time goes to the activity that started last, nett = NET_LEADTIME of the nett rows, so the process columns add up to Gross LT / Nett LT (J2 YTD was 24.93 d of groups vs 15.75 d gross). The plant table follows the Gross / Nett toggle. Sunburst slices no longer show values.
+- **Output follows the plant filter** (FG and Bulk card, sparklines, Tactical Output) through each row's FG process order.
+- **Tactical Output FG / Bulk**: every Output visual switches to Bulk (kg) — total + achievement vs theoretical kg, SKU & PO, per plant / form, trend with theoretical kg, per mixing line with theoretical + gap, per brand / variant, top bulk SKU. Mini cards and donuts now follow the Output click filter (`/api/dashboard/output-stats`).
+- **Output tooltips**: the Output KPI card shows the exact FG and Bulk values (and prior period) on hover; the brand / variant treemap, trend and SKU table show full numbers.
+- **AI Summary** cites Bulk kg next to Released FG (the prompt's "yield/bulk/pack loss" exclusion made the model skip bulk). Cache `ai_summary_*_v7`.
+- CLAUDE.md: **Filter contract** rule for every new or changed visual; open gaps in `docs/KNOWN_ISSUES.md`.
+- **Metric Trend chart, Output**: follows the Output card's FG / Bulk toggle (Bulk = kg per plant via the batch's PO, "All plants" = the card total); tooltip shows full numbers with thousand separators (incl. Mean / UCL / LCL).
+- **Filter contract gaps fixed.** Tactical Lead Time: card trend / sparkline / PO count and both donuts follow PO Created / Released and Gross / Nett (`/api/lead-time/analysis`); the Pareto too. Lead Time page: Pareto, box plot, composition, Top SKU and scatter follow Scope and Basis, all on the `ltSplitSql` split, so VA + NNVA + UNVA and the Pareto bars add up to the lead time; Lead Time per Line follows Scope (was always PO Released); Pareto and scatter refetch on Refresh; the page opens on the saved Header filters and the Monitor button keeps them. AI Risks cache key includes the dates. "PO & approval" on the Lead Time card uses the gross split of the PO stage.
+
+## 2026-11-02 (merge)
+
+### Changed
+- **GitHub `main` and GitLab `staging` merged into one tree.** Staging's "Sync from GitHub main" merges had kept staging's files only, so staging never got Next.js 16.4.3, the session-based admin gate, the KPI failure banner or the Settings data-source status, and `main` lacked the Kubernetes staging work (base path, CSP nonce, CSRF guard, Kong sign-in fixes, ClickHouse fixes). Conflicts took the stricter side: Teams alerts rebuilt on the server **and** recipients from server settings only (client-sent recipients ignored, also for admins); no Microsoft token in the session; `session.user.isAdmin` from `isServerAdmin()`.
+
 ## 2026-10-28
 
 ### Fixed

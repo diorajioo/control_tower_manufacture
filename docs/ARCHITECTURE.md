@@ -2,7 +2,7 @@
 
 ## Overview
 
-Next.js 15 App Router serves as both the frontend (React Server/Client Components) and backend (API Routes). No separate backend process. Snowflake is the sole data warehouse.
+Next.js 16 App Router serves as both the frontend (React Server/Client Components) and backend (API Routes). No separate backend process. Snowflake is the sole data warehouse.
 
 ```mermaid
 flowchart LR

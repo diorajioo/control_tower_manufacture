@@ -1,6 +1,6 @@
 # Manufacturing Control Tower
 
-Real-time KPI dashboard for PT Paracorp Group manufacturing operations. Built on Next.js 15 with live data from Snowflake and Azure AD authentication.
+Real-time KPI dashboard for PT Paracorp Group manufacturing operations. Built on Next.js 16 with live data from Snowflake and Azure AD authentication.
 
 ## What it does
 
@@ -23,7 +23,7 @@ Displays Lead Time, Yield, Right First Time, Output, OEE, OPE, and Productivity 
 
 ## Tech stack
 
-Next.js 15 (App Router) · TypeScript · Tailwind CSS · Snowflake SDK · NextAuth.js + Azure AD · Groq API · Nivo charts · Framer Motion
+Next.js 16 (App Router) · TypeScript · Tailwind CSS · Snowflake SDK · NextAuth.js + Azure AD · Groq API · Nivo charts · Framer Motion
 
 ## Getting started
 

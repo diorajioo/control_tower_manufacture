@@ -2,6 +2,17 @@
 
 ---
 
+## Filter contract gaps (audit 2026-11-02)
+
+All gaps from the 2026-11-02 audit are fixed (CLAUDE.md → Filter contract). By design, not a gap:
+
+- **At-Risk POs** (Overview alert bar) is live status — POs released in the last 60 days and not yet at NDC — so it follows the plant only; the panel says "open today" and the ⓘ explains it.
+- **Bulk Loss** ignores the plant filter (no plant per batch in its calculation yet).
+- **Output plant comes from the form** (no PLANT column in the datamarts; user decision 2026-11-02): `OUTPUT_FORM_PLANT` maps LIQUID → J2, SEMISOLID → J4, POWDER → J1, J6 → J6. ~1% of SEMISOLID FG pcs are actually made outside J4; a new form shows as "(Not set)" until it is added to the map.
+- **Output ignores the 07:00 production-day cutoff**: `CORRECTION_DATE` is a DATE without time, so Output days are the datamart's own. Every other date filter uses the production day (`lib/productionDay.ts`).
+- POs without a Weighing row (~6% YTD) start nett at their first activity that is neither PO nor WIP (usually Mixing).
+- Data to check with the data team: PO 210000004965 has 83.89 d of overlapping RECEIVE NDC rows (its nett is 83 d); PO 210000074037 has a negative NET_LEADTIME (no longer used for nett).
+
 ## Critical
 
 ### Next.js 14 Is Out Of Security Support
@@ -118,6 +129,12 @@ Hobby allows one cron run per day, so the runner is called at 07:00 WIB (Vercel 
 **Status: Resolved on Vercel once the Blob store is connected (2026-10-06) · Area: `lib/notifications/store.ts`**
 
 Without `BLOB_STORE_ID` (or `BLOB_READ_WRITE_TOKEN`) the store is a JSON file, which Vercel does not keep. Settings shows a warning; dashboard alerts still work with the recipients cached in the browser, scheduled sends do not.
+
+### E2E Productivity formula not aligned with Mixing / Filpac
+
+**Status: Open (2026-11-06, agreed with the user) · Area: `getE2EProductivity()`, `getTrendKPIByPlant('productivity')`**
+
+E2E = `AVG(E2E_PRODUCTIVITY)` over `CT_MANUF_E2E` rows: an unweighted mean of a ratio the ETL pre-computes, so a small PO weighs as much as a large one. Mixing and Filpac are Σ qty / Σ manhour (volume-weighted). To do: find out how the ETL computes `E2E_PRODUCTIVITY`, compare with an E2E Σ pcs / Σ manhour version on live data, let the user choose, then change card + trend together (and `docs/BUSINESS_LOGIC.md` → Productivity).
 
 ### E2E Productivity Has No Prior-Period Trend for YTD
 

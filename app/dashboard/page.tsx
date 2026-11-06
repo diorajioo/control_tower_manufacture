@@ -1,6 +1,7 @@
 "use client";
 
 import { withBase } from "@/lib/basePath";
+import { prodToday, prodYearStart } from "@/lib/productionDay";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useI18n } from "@/lib/i18n";
@@ -117,13 +118,15 @@ export default function DashboardPage() {
   const [activeView,    setActiveView]    = useState<"strategic" | "tactical">("strategic");
   const [ltBasis,       setLtBasis]       = useState<"created" | "released">("created");
   const [kpiType,       setKpiType]       = useState("leadtime");
+  // Output card FG / Bulk toggle — also switches the Metric Trend chart when it shows Output
+  const [outputMode,    setOutputMode]    = useState<"fg" | "bulk">("fg");
   const [prodView,      setProdView]      = useState<ProdView>("e2e");
   const [fetchError,    setFetchError]    = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(() => {
     const defaults: Filters = {
       plant:     "All Plant",
-      startDate: `${new Date().getFullYear()}-01-01`,
-      endDate:   new Date().toISOString().split("T")[0],
+      startDate: prodYearStart(),
+      endDate:   prodToday(),
       dataLevel: "Daily",
       period:    "YTD",
     };
@@ -147,6 +150,11 @@ export default function DashboardPage() {
   const showTrend = useCallback((k: string) => {
     setKpiType(k);
     trendRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, []);
+  // Productivity card toggle → Metric Trend shows Productivity in that variant (productivityMode)
+  const handleProdView = useCallback((v: ProdView) => {
+    setProdView(v);
+    setKpiType("productivity");
   }, []);
   const teamsSettingsRef = useRef<{ enabled?: boolean; recipients?: Array<{ email: string; kpis: Record<string, boolean> }> } | null>(null);
 
@@ -229,6 +237,9 @@ export default function DashboardPage() {
       setKpi(kpiRes);
       setLastUpdated(new Date());
       setRefreshCount((n) => n + 1);
+      if (Array.isArray(kpiRes._errors) && kpiRes._errors.length > 0) {
+        setFetchError(`Some KPIs could not be loaded (${(kpiRes._errors as string[]).join(", ")}) — showing last known values. Try refreshing.`);
+      }
       const newAlerts = alertsFromKpi(kpiRes);
       setAlerts(newAlerts);
       setDismissedIds(new Set());
@@ -240,8 +251,6 @@ export default function DashboardPage() {
       );
       if (newCritical.length > 0) {
         newCritical.forEach((a) => sentAlertIds.current.add(a.id));
-        const cfg = teamsSettingsRef.current;
-        const teamsRecipients = cfg?.enabled && cfg.recipients?.length ? cfg.recipients : undefined;
         fetch(withBase("/api/notifications/teams"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -251,7 +260,6 @@ export default function DashboardPage() {
             period: f.period,
             startDate: f.startDate,
             endDate: f.endDate,
-            ...(teamsRecipients ? { recipients: teamsRecipients } : {}),
           }),
         }).catch(() => {/* silent — Teams is optional */});
       }
@@ -397,6 +405,8 @@ export default function DashboardPage() {
               <OutputKPICard
                 compact
                 insightId="output"
+                mode={outputMode}
+                onModeChange={setOutputMode}
                 onSparkClick={() => showTrend("output")}
                 fgQty={kpi?.output?.fgQty ?? 0}
                 bulkQty={kpi?.output?.bulkQty ?? 0}
@@ -404,6 +414,8 @@ export default function DashboardPage() {
                 bulkTrend={kpi?.output?.bulkTrend ?? null}
                 sparkline={kpi?.output?.sparkline ?? []}
                 bulkSparkline={kpi?.output?.bulkSparkline ?? []}
+                fgPrev={kpi?.output?.fgPrev}
+                bulkPrev={kpi?.output?.bulkPrev}
               />
             </KpiHighlightTarget>
             <KpiHighlightTarget id="productivity">
@@ -432,7 +444,7 @@ export default function DashboardPage() {
                         ariaLabel="Productivity view"
                         options={[{ key: "e2e", label: "E2E" }, { key: "mixing", label: "Mixing" }, { key: "filpac", label: "Filpac" }]}
                         value={prodView}
-                        onChange={setProdView}
+                        onChange={handleProdView}
                       />
                     }
                     footerRight={prodView === "e2e" && kpi?.productivity?.manhours ? `${formatThousands(Math.round(kpi.productivity.manhours))} mh` : undefined}
@@ -514,7 +526,7 @@ export default function DashboardPage() {
             ) : (
               <>
                 <div ref={trendRef} className="h-full min-h-0 min-w-0">
-                  <TrendChart filters={filters} kpiType={kpiType} onKpiChange={setKpiType} fillHeight />
+                  <TrendChart filters={filters} kpiType={kpiType} onKpiChange={setKpiType} outputMode={outputMode} productivityMode={prodView} fillHeight />
                 </div>
                 <AIRisksPanel
                   kpi={kpi}

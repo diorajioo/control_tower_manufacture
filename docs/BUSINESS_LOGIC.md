@@ -14,9 +14,11 @@ All KPI queries accept these filters, applied identically across every metric:
 | **Plant** | All Plant / specific plant name | "All Plant" → no plant filter applied. Specific plant → `AND PLANT = 'xxx'`. |
 | **Data Level** | Daily / Weekly / Monthly | Controls grouping on trend charts. Does not affect KPI card values. |
 
+**Production day (since 2026-11-02, user definition):** a day runs **07:00 → 07:00 WIB** (shift 1 starts at 07:00), so a week starts **Monday 07:00** and a month at 07:00 on the 1st. Every date filter and every week / month bucket on a timestamp column uses `prodDate(col)` = `DATEADD('hour', -7, col)::DATE` (`lib/productionDay.ts`); "today" is `prodDate(CURRENT_TIMESTAMP())`, so before 07:00 the dashboard still shows the previous day. The Header presets (`prodDay()` / `prodToday()`) count the same way. Timestamp columns: `PO_FG_DONE_DATE`, `KEMAS_COMPLETED_AT`, `OLAH_COMPLETED_AT`. **Output cannot follow it:** `CORRECTION_DATE` in both Output datamarts is a DATE with no time, so Output days are whatever the datamart ETL assigns (to be checked with the data team). The Snowflake session runs in WIB; on ClickHouse `now()` uses the server time zone.
+
 Filters persist to `localStorage` key `ct-filters`. All KPI cards and charts respond to the same filter state simultaneously.
 
-**Important exception:** `DATAMART_PRODUCTION_OUTPUT_OLAH` has no PLANT column. The plant filter is silently not applied for Bulk Output and Bulk Loss queries.
+**Output datamarts (since 2026-11-02):** `DATAMART_PRODUCTION_OUTPUT_FG` and `DATAMART_PRODUCTION_OUTPUT_OLAH` have no PLANT column, but each material form is made in one plant — YTD 2026 FG: LIQUID 100% J2, SEMISOLID 99% J4, POWDER 100% J1, form "J6" = J6. **Output's plant = the plant of the row's `MATERIAL_FORM_NAME`** (`OUTPUT_FORM_PLANT` / `OUTPUT_PLANT_SQL` in `lib/queries.ts`; a form not in the map → "(Not set)"). The plant filter, the Output per Plant donut, Metric Trend By plant and the AI plant drivers all use it, so they agree to the unit and add up to the card. The UI always says plant, never form (user decision 2026-11-02). Update the map if a form moves plant; replace it once the datamarts carry a plant. **Bulk Loss** still ignores the plant filter.
 
 ---
 
@@ -29,10 +31,12 @@ Filters persist to `localStorage` key `ct-filters`. All KPI cards and charts res
 | Variant | Formula | Source |
 |---|---|---|
 | **Gross Lead Time** | `AVG(DATEDIFF('minute', PO activity start, RECEIVE NDC activity stop)) / 1440` | `CT_MANUF_LEADTIME`, date column: `PO_FG_DONE_DATE` |
-| **Nett Lead Time** | `AVG(SUM(NET_LEADTIME per PO)) / 1440` | Same table, `ACTIVITY_TYPE = 'ACTUAL'` and `LINE_CATEGORY IS NOT NULL` only |
+| **Nett Lead Time** | per PO: first Weighing start → last Receive NDC stop, minus the WIP time in that window; `AVG / 1440` | Same table, every row type (`ltNettPerPoSql()` on `ltSplitSql()`; start = `NETT_START_AT_SQL`, `lib/leadTimeDefinition.ts`) |
 
 - Gross = total clock time including waiting.
-- Nett = active processing time only.
+- Nett (user definition 2026-11-03) = first Weighing → last Receive NDC, **excluding all WIP**; WAITING inside production counts, PO (admin / release) is before the window. Processes: Weighing + Mixing + Filpac + Receive NDC. A PO without Weighing (~6% YTD) starts at its first activity that is neither PO nor WIP. Gross − Nett = PO + WIP (+ any time before Weighing).
+- Until 2026-11-03 nett was `SUM(NET_LEADTIME)` of ACTUAL rows with a LINE_CATEGORY (network YTD 5.03 d; overlapping Receive NDC rows inflated it). Now 2.34 d.
+- The process columns show the split of the metric picked in the Gross / Nett toggle and add up to that column. Per process, the nett split equals the gross split inside the nett window; PO and WIP are 0 on Nett.
 - Both are averages across all Process Orders (`PROCESS_ORDER_FG`) in the period.
 - A Process Order is only included if both the `PO` start and `RECEIVE NDC` stop are not null.
 
@@ -82,7 +86,7 @@ pack_loss_pct = SUM(QTY_FG_RETUR) / SUM(QTY_TOTAL) × 100
 
 #### 2b. Bulk Loss % (pengolahan)
 **Table:** `DATAMART_PRODUCTION_OUTPUT_OLAH`, date column: `CORRECTION_DATE`
-⚠️ Plant filter NOT applied (table has no PLANT column).
+⚠️ Plant filter NOT applied to Bulk Loss (Output uses the PO's plant — see Filters).
 
 ```
 bulk_loss_pct = ABS((theoretical - realization) / theoretical) × 100
@@ -117,7 +121,11 @@ rft_pct = COUNT(ACTIVITY ≠ 'ADJUST') / COUNT(ACTIVITY) × 100
 | **Bulk Output** | `DATAMART_PRODUCTION_OUTPUT_OLAH` | `SUM(REALIZATION_QUANTITY)` | kg |
 
 Date columns: `CORRECTION_DATE` for both.
-⚠️ Both tables have no PLANT column — plant filter not applied.
+Plant: the plant of the row's form (see Filters → Output datamarts).
+
+**One source per variant (since 2026-11-02):** every FG visual — card, Metric Trend, Tactical total, SKU & PO, per plant, trend, per line, per brand / variant / SKU group, top SKU — reads `DATAMART_PRODUCTION_OUTPUT_FG` (`fgRows()`), so each breakdown adds up to the card. FG: PO = `SNFG_NAME`, SKU = `COITEM_CODE` / `FINISHED_GOOD_NAME`, line = `LINE_NAME` (filling / packing line), brand / variant = `PRODUCT_BRAND_NAME` / `VARIANT_NAME`, form = `MATERIAL_FORM_NAME`; SKU group is not in the datamart and comes from the PO's lead time rows. Rows without a line / brand show as "(Not set)". Before, the FG breakdowns read `RELEASE_QTY` per PO from the lead time data on `PO_FG_DONE_DATE` (brand / SKU off by 0.3–2% from the card) and the per-line chart counted a PO on every line of its route (weighing, mixing, filling) — LWO01 showed 224 M pcs YTD against a 349 M total.
+
+**Tactical Output section, FG / Bulk toggle:** every visual (Total & Achievement, SKU & PO, per plant, trend, per line, per brand / variant, top SKU) follows the toggle, the Header filters and the section's click filter. Bulk reads only `DATAMART_PRODUCTION_OUTPUT_OLAH` (kg, `CORRECTION_DATE`): PO = `NOMO_NAME` (bulk process order), SKU = `COITEM_BULK_CODE`, form = `MATERIAL_FORM_NAME`, line = `LINE_NAME` (mixing line), brand / variant = `PRODUCT_BRAND_NAME` / `VARIANT_NAME`; no SKU group. Bulk achievement = realized ÷ theoretical kg (`THEORETICAL_QUANTITY`), gap = realized − theoretical; the trend draws theoretical kg as the dashed line. FG has no theoretical quantity yet.
 
 No threshold color coding — Output is informational.
 
@@ -184,6 +192,10 @@ The dashboard card shows E2E productivity as the headline value, with Manhours a
 | **Filpac** | `CT_MANUF_KEMAS`, `ACTIVITY = 'FILPAC'` | `Σ QTY_FG_GOOD / Σ (LEADTIME_IN_MINUTE/60 × OPERATOR_COUNT)` — taken once per `ACTIVITY_ID` | pcs/mh | `KEMAS_COMPLETED_AT` |
 
 `CT_MANUF_KEMAS` has **one row per operator** (same qty, minutes and OPERATOR_COUNT on each), so Filpac must be deduplicated per `ACTIVITY_ID`; summing raw rows over-weights activities with many operators (Sep 2026: 172 vs 222 pcs/mh). Trend = % vs the prior period of equal length; sparkline = weekly.
+
+**Metric Trend (Overview)** follows the card toggle (since 2026-11-06): the same three formulas per week / month (`getTrendKPIByPlant()`, kpiType `productivity` / `upstream` / `downstream`). By plant = each unit's (SFG / activity) plant; "All plants" = all units pooled (Σ / Σ), so its last point equals the card.
+
+**Open — E2E formula (2026-11-06):** E2E is an unweighted average of a ratio pre-computed in the source, while Mixing and Filpac are volume-weighted (Σ qty / Σ manhour), so E2E is not computed the same way. The formula behind `E2E_PRODUCTIVITY` is not yet known. See `docs/KNOWN_ISSUES.md` → E2E Productivity formula not aligned.
 
 ---
 
@@ -325,7 +337,18 @@ A PO belongs to its **last plant**: the `PLANT` of its `CT_MANUF_LEADTIME` row w
 ## Lead Time page filters and the process sunburst (2026-10-13)
 
 - **Dimension filters** (No. PO, Activity, Line category, Line, SKU group, SKU, Variant) select whole POs: a PO is kept when it has at least one `CT_MANUF_LEADTIME` row matching each set value; every figure is then computed on those POs with all their activities. Activity also limits the sunburst and the Pareto to that activity.
-- **Lead Time card**: average per PO — gross = Scope start (PO Created or Released) → RECEIVE NDC; nett = SUM(NET_LEADTIME) of ACTUAL rows with a LINE_CATEGORY. Median and P25–P75 over the same POs. Status: gross vs 13-day target (on track / ≤ +15% at risk / above); nett has no target → change vs prior period.
-- **Sunburst** (time per group process and process): per activity, SUM over POs ÷ all POs, so values add up. Gross = activity span (first start → last stop per PO); Nett = SUM(NET_LEADTIME). Groups = `PROCESS_GROUPS`; the PO group is left out for Scope = PO Released. The centre is the sum of the groups ("total time"); activities overlap, so it is larger than the lead time. Known data effect: an activity recorded on several overlapping rows can have nett > gross (e.g. Receive NDC YTD nett 3.07 d vs span 1.06 d).
+- **Lead Time card**: average per PO — gross = Scope start (PO Created or Released) → RECEIVE NDC; nett = first Weighing → Receive NDC minus WIP. Median and P25–P75 over the same POs. Status: gross vs 13-day target (on track / ≤ +15% at risk / above); nett has no target → change vs prior period.
+- **Sunburst** (time per group process and process): the lead time split below, so the slices add up to the Lead Time card (gross or nett per PO). Groups = `PROCESS_GROUPS`; the PO group is left out for Scope = PO Released. Each slice wide enough for the text shows its value (back 2026-11-03); the centre shows no total.
+
+## Lead time split per process (since 2026-11-02)
+
+One rule for the plant table ("Lead time breakdown per plant", Group Process and Process), the PO table, the sunburst, the Pareto, the box plot, the VA / NNVA / UNVA composition (Lead Time page card + Tactical donut) and the Top SKU split — `ltSplitSql()` in `lib/queries.ts`. Each follows Scope (PO Created / Released) and Basis (gross / nett):
+
+- **Gross** — every minute of a PO's gross window (Scope start → RECEIVE NDC) belongs to exactly one activity row: the row that started last. Rows that run in parallel (UNBOX and FILPAC, many RECEIVE NDC pallets) hand the time over when the next one starts. All row types count (ACTUAL, WAITING, WIP). The process columns of a PO, a plant or the network add up to its gross lead time exactly.
+- **Nett** — the same hand-over rule inside the nett window (first Weighing → Receive NDC), PO and WIP rows left out (`NETT_MIN`). Nett per PO = the sum of its `NETT_MIN` (`ltNettPerPoSql()` / `ltNettJoin()`), so the columns add up to nett by construction. Every query that shows nett uses it — card, plant table, PO table, histogram, sunburst, Pareto, box plot, composition, Top SKU, scatter, line bubble, AI context and chat.
+- Per plant / network: minutes ÷ POs with a gross (or nett) value — the same POs as the Gross LT / Nett LT columns.
+- The plant table follows the section's Gross / Nett toggle (Tactical) or Basis (Lead Time page).
+
+Before 2026-11-02 the columns summed NET_LEADTIME of every row (incl. WAITING / WIP) and overlapping rows counted twice, e.g. J2 YTD: groups 24.93 d vs gross 15.75 d. Checked YTD: every plant, the network, the sunburst and all 21,913 POs add up exactly.
 
 - **Lead Time card note**: written by code (median, P25–P75, target, gap). An AI draft replaces it when available: the AI gets only the variables shown on the page (+ largest group process) and its text is accepted only if every number in it is one of those variables (`lib/leadTimeNote.ts`).

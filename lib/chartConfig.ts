@@ -31,6 +31,7 @@ export const KPI_OPTIONS = [
 ] as const;
 
 // Overview trend chart tabs — the metrics the Overview KPI cards cover. Energy is locked until it has data.
+// Productivity is one entry: the Productivity KPI card's E2E / Mixing / Filpac toggle picks the variant (TrendChart productivityMode).
 export const TREND_KPI_OPTIONS: { value: string; label: string; unit: string; locked?: boolean }[] = [
   { value: "leadtime",     label: "Lead Time",    unit: "days"  },
   { value: "output",       label: "Output",       unit: "pcs"   },

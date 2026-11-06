@@ -1,7 +1,8 @@
 import type { OutputSel, OutputSelDim } from "@/lib/outputSel";
 import { executeQuery } from "@/lib/db";
 import { activeDims, type LtDims } from "@/lib/leadTimeFilters";
-import { LEAD_TIME_START_SQL, NDC_RECEIVED_AT_SQL, PO_CREATED_AT_SQL, PO_RELEASED_AT_SQL, LEAD_TIME_TARGET_DAYS } from "@/lib/leadTimeDefinition";
+import { LEAD_TIME_START_SQL, NDC_RECEIVED_AT_SQL, NETT_ROW_SQL, NETT_START_AT_SQL, PO_CREATED_AT_SQL, PO_RELEASED_AT_SQL, LEAD_TIME_TARGET_DAYS } from "@/lib/leadTimeDefinition";
+import { prodDate, PROD_TODAY_SQL } from "@/lib/productionDay";
 
 interface QueryFilters {
   plant?: string;
@@ -44,42 +45,92 @@ const ltWhere = (f: QueryFilters) => {
 };
 const ltBinds = (f: QueryFilters): unknown[] => [...plantBinds(f.plant), ...activeDims(f.lt).flatMap((d) => d.values)];
 
+export type LtScopeArg = "created" | "released";
+export type LtMetricArg = "gross" | "nett";
+const ltStartSql = (scope: LtScopeArg = "created") => (scope === "released" ? PO_RELEASED_AT_SQL : PO_CREATED_AT_SQL);
+/** Split column + the matching PO count column name for a Gross / Nett choice (ltSplitSql). */
+const splitCol = (metric: LtMetricArg = "gross") => (metric === "nett" ? "NETT_MIN" : "GROSS_MIN");
+
+// Lead time split per activity row, additive (one rule for the plant table, the PO table and the sunburst):
+//   GROSS_MIN — every minute of the PO's gross window (start → Receive NDC) belongs to exactly one row: the row that
+//               started last. Rows running in parallel hand the time over when the next one starts, so the rows of a PO
+//               add up to its gross lead time exactly. Every ACTIVITY_TYPE counts (ACTUAL, WAITING, WIP).
+//   NETT_MIN  — the same hand-over rule inside the nett window (NETT_START_AT_SQL → Receive NDC), for the rows that
+//               are not PO / WIP (lib/leadTimeDefinition.ts): nett = window minus WIP time, and the rows add up to it.
+// `src` = an SQL source with the lead time columns (already filtered); every source column is passed through. The next start is MIN over the following rows
+// (explicit frame) rather than LEAD(), which ClickHouse does not have.
+const ltSplitSql = (src: string, startSql: string) => `
+  SELECT r.*,
+    CASE WHEN w.w_start IS NULL OR w.w_end IS NULL THEN NULL
+         ELSE GREATEST(DATEDIFF('minute', GREATEST(r.ACTIVITY_START, w.w_start), LEAST(COALESCE(r.next_start, w.w_end), w.w_end)), 0)
+    END AS GROSS_MIN,
+    CASE WHEN w.n_start IS NULL OR w.w_end IS NULL OR NOT (${NETT_ROW_SQL}) THEN NULL
+         ELSE GREATEST(DATEDIFF('minute', GREATEST(r.ACTIVITY_START, w.n_start), LEAST(COALESCE(r.next_start, w.w_end), w.w_end)), 0)
+    END AS NETT_MIN
+  FROM (
+    SELECT s.*,
+      MIN(s.ACTIVITY_START) OVER (PARTITION BY s.PROCESS_ORDER_FG
+        ORDER BY s.ACTIVITY_START, s.ACTIVITY_SEQUENCE, s.ACTIVITY_STOP
+        ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) AS next_start
+    FROM (${src}) s
+    WHERE s.ACTIVITY_START IS NOT NULL
+  ) r
+  LEFT JOIN (
+    SELECT PROCESS_ORDER_FG, ${startSql} AS w_start, ${NETT_START_AT_SQL} AS n_start, ${NDC_RECEIVED_AT_SQL} AS w_end
+    FROM (${src}) s
+    GROUP BY PROCESS_ORDER_FG
+  ) w ON w.PROCESS_ORDER_FG = r.PROCESS_ORDER_FG`;
+
+/** Nett minutes per PO (NETT_PO_KEY = PROCESS_ORDER_FG, nett_minutes): NETT_MIN of ltSplitSql summed. `src` is bound twice. */
+const ltNettPerPoSql = (src: string) =>
+  `SELECT PROCESS_ORDER_FG AS NETT_PO_KEY, SUM(NETT_MIN) AS nett_minutes FROM (${ltSplitSql(src, PO_CREATED_AT_SQL)}) np GROUP BY PROCESS_ORDER_FG`;
+
+/** Join for a per-PO query on LT_TABLE (unqualified PROCESS_ORDER_FG): adds `n.nett_minutes`. Its binds
+ *  (date + ltBinds, twice) come before the query's WHERE binds. */
+const ltNettJoin = (datePred: string, filters: QueryFilters) =>
+  `LEFT JOIN (${ltNettPerPoSql(`SELECT * FROM ${LT_TABLE} WHERE ${datePred} ${ltWhere(filters)}`)}) n ON n.NETT_PO_KEY = PROCESS_ORDER_FG`;
+
 // Trend granularity for line charts. Only these two literals are ever put into DATE_TRUNC.
 export type TrendGrain = "week" | "month";
 const truncUnit = (grain?: string): TrendGrain => (grain === "month" ? "month" : "week");
 
 // Translates the Tableau Period calc filter to a parameterized Snowflake WHERE predicate.
 // Returns { sql, binds } — sql uses ? placeholders, binds holds the values.
-// Period-relative cases use CURRENT_DATE() (server-side, no drift).
-// Custom/fallback cases bind the actual date strings as typed DATE params.
+// Days are production days (07:00 → 07:00 WIB, lib/productionDay.ts): a timestamp before 07:00 counts in the
+// previous day, week and month. DATE-only columns (CORRECTION_DATE) are already a day.
+// Period-relative cases use the server clock (no drift); custom/fallback cases bind the dates as typed DATE params.
+const DATE_ONLY_COLS = new Set(["CORRECTION_DATE"]);
+const dayOf = (col: string) => (DATE_ONLY_COLS.has(col.replace(/^\w+\./, "")) ? `${col}::DATE` : prodDate(col));
+
 function periodDateWhere(
   col: string,
   period?: string,
   start?: string,
   end?: string
 ): { sql: string; binds: unknown[] } {
+  const d = dayOf(col);
+  const t = PROD_TODAY_SQL;
   switch (period) {
     case "Today":
-      // Shift 1 starts at 07:00 WIB — "Today" shows data from 07:00 today until now, not from midnight.
-      return { sql: `${col} >= DATEADD('hour', 7, CURRENT_DATE()::TIMESTAMP) AND ${col} <= CURRENT_TIMESTAMP()`, binds: [] };
+      return { sql: `${d} = ${t}`, binds: [] };
     case "This Week":
-      return { sql: `DATEADD('day', 1-DAYOFWEEKISO(${col}::DATE), ${col}::DATE) = DATEADD('day', 1-DAYOFWEEKISO(CURRENT_DATE()), CURRENT_DATE())`, binds: [] };
+      return { sql: `DATEADD('day', 1-DAYOFWEEKISO(${d}), ${d}) = DATEADD('day', 1-DAYOFWEEKISO(${t}), ${t})`, binds: [] };
     case "Last Week":
-      return { sql: `DATEADD('day', 1-DAYOFWEEKISO(${col}::DATE), ${col}::DATE) = DATEADD('day', 1-DAYOFWEEKISO(DATEADD('week',-1,CURRENT_DATE())), DATEADD('week',-1,CURRENT_DATE()))`, binds: [] };
+      return { sql: `DATEADD('day', 1-DAYOFWEEKISO(${d}), ${d}) = DATEADD('day', 1-DAYOFWEEKISO(DATEADD('week',-1,${t})), DATEADD('week',-1,${t}))`, binds: [] };
     case "This Month":
-      return { sql: `DATE_TRUNC('month', ${col}::DATE) = DATE_TRUNC('month', CURRENT_DATE())`, binds: [] };
+      return { sql: `DATE_TRUNC('month', ${d}) = DATE_TRUNC('month', ${t})`, binds: [] };
     case "Last Month":
-      return { sql: `DATE_TRUNC('month', ${col}::DATE) = DATE_TRUNC('month', DATEADD('month',-1,CURRENT_DATE()))`, binds: [] };
+      return { sql: `DATE_TRUNC('month', ${d}) = DATE_TRUNC('month', DATEADD('month',-1,${t}))`, binds: [] };
     case "YTD":
-      return { sql: `${col}::DATE BETWEEN DATE_TRUNC('year', CURRENT_DATE()) AND CURRENT_DATE()`, binds: [] };
+      return { sql: `${d} BETWEEN DATE_TRUNC('year', ${t}) AND ${t}`, binds: [] };
     case "30D":
-      return { sql: `${col}::DATE BETWEEN DATEADD('day',-30,CURRENT_DATE()) AND CURRENT_DATE()`, binds: [] };
+      return { sql: `${d} BETWEEN DATEADD('day',-30,${t}) AND ${t}`, binds: [] };
     case "90D":
-      return { sql: `${col}::DATE BETWEEN DATEADD('day',-90,CURRENT_DATE()) AND CURRENT_DATE()`, binds: [] };
+      return { sql: `${d} BETWEEN DATEADD('day',-90,${t}) AND ${t}`, binds: [] };
     case "6M":
-      return { sql: `${col}::DATE BETWEEN DATEADD('month',-6,CURRENT_DATE()) AND CURRENT_DATE()`, binds: [] };
+      return { sql: `${d} BETWEEN DATEADD('month',-6,${t}) AND ${t}`, binds: [] };
     default:
-      return { sql: `${col}::DATE BETWEEN ?::DATE AND ?::DATE`, binds: [start, end] };
+      return { sql: `${d} BETWEEN ?::DATE AND ?::DATE`, binds: [start, end] };
   }
 }
 
@@ -106,7 +157,7 @@ export async function getLeadTimeReleasedGross(filters: QueryFilters) {
 
 // Lead Time → CT_MANUF_LEADTIME
 // Gross: DATEDIFF(lead time start → RECEIVE NDC stop) per PO — start per LEAD_TIME_BASIS (lib/leadTimeDefinition.ts)
-// Nett:  SUM(NET_LEADTIME) for ACTUAL rows where LINE_CATEGORY IS NOT NULL per PO
+// Nett:  per PO, first Weighing → Receive NDC minus WIP (ltNettPerPoSql, lib/leadTimeDefinition.ts)
 export async function getLeadTimeKPI(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
   const plantFilter = ltWhere(filters);
@@ -131,16 +182,8 @@ export async function getLeadTimeKPI(filters: QueryFilters) {
     `, [...dateBinds, ...ltBinds(filters)]),
     executeQuery<{ AVG_NETT: number }>(`
       SELECT AVG(nett_minutes) / 1440.0 AS AVG_NETT
-      FROM (
-        SELECT PROCESS_ORDER_FG, SUM(NET_LEADTIME) AS nett_minutes
-        FROM ${LT_TABLE}
-        WHERE ${datePred}
-          AND ACTIVITY_TYPE = 'ACTUAL'
-          AND LINE_CATEGORY IS NOT NULL
-          ${plantFilter}
-        GROUP BY PROCESS_ORDER_FG
-      ) sub
-    `, [...dateBinds, ...ltBinds(filters)]),
+      FROM (${ltNettPerPoSql(`SELECT * FROM ${LT_TABLE} WHERE ${datePred} ${plantFilter}`)}) sub
+    `, [...dateBinds, ...ltBinds(filters), ...dateBinds, ...ltBinds(filters)]),
   ]);
 
   return {
@@ -154,8 +197,32 @@ export async function getLeadTimeKPI(filters: QueryFilters) {
 // Per PO: SUM(NET_LEADTIME) per category, then AVG across POs (days).
 // WIP = UNVA rows with ACTIVITY_TYPE = 'WIP' (potential saving if WIP is removed).
 // Activities run in parallel, so VA + NNVA + UNVA can exceed gross lead time.
-export async function getLeadTimeComposition(filters: QueryFilters) {
+// With `split`, the categories come from ltSplitSql (gross or nett), so VA + NNVA + UNVA add up to the lead time
+// (Lead Time page + Tactical donut); without, the KPI snapshot's original NET_LEADTIME sums.
+export async function getLeadTimeComposition(filters: QueryFilters, split?: { scope: LtScopeArg; metric: LtMetricArg }) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
+  if (split) {
+    const binds = [...dateBinds, ...ltBinds(filters)];
+    const col = splitCol(split.metric);
+    const r = await executeQuery<{ VA: number; NNVA: number; UNVA: number; WIP: number }>(`
+      SELECT AVG(va) / 1440.0 AS VA, AVG(nnva) / 1440.0 AS NNVA, AVG(unva) / 1440.0 AS UNVA, AVG(wip) / 1440.0 AS WIP
+      FROM (
+        SELECT PROCESS_ORDER_FG,
+          SUM(CASE WHEN ACTIVITY_CATEGORY = 'VA'   THEN COALESCE(${col}, 0) ELSE 0 END) AS va,
+          SUM(CASE WHEN ACTIVITY_CATEGORY = 'NNVA' THEN COALESCE(${col}, 0) ELSE 0 END) AS nnva,
+          SUM(CASE WHEN ACTIVITY_CATEGORY = 'UNVA' THEN COALESCE(${col}, 0) ELSE 0 END) AS unva,
+          SUM(CASE WHEN ACTIVITY_CATEGORY = 'UNVA' AND ACTIVITY_TYPE = 'WIP' THEN COALESCE(${col}, 0) ELSE 0 END) AS wip,
+          SUM(${col}) AS total
+        FROM (${ltSplitSql(`
+          SELECT * FROM ${LT_TABLE}
+          WHERE ${datePred}
+            ${ltWhere(filters)}`, ltStartSql(split.scope))}) x
+        GROUP BY PROCESS_ORDER_FG
+      ) sub
+      WHERE total IS NOT NULL
+    `, [...binds, ...binds]);
+    return { va: r[0]?.VA ?? 0, nnva: r[0]?.NNVA ?? 0, unva: r[0]?.UNVA ?? 0, wip: r[0]?.WIP ?? 0 };
+  }
   const rows = await executeQuery<{ VA: number; NNVA: number; UNVA: number; WIP: number }>(`
     SELECT
       AVG(va_min)   / 1440.0 AS VA,
@@ -196,7 +263,7 @@ export async function getLeadTimeCompositionWeekly(filters: QueryFilters) {
       AVG(wip_min)  / 1440.0 AS WIP
     FROM (
       SELECT
-        DATE_TRUNC('week', MAX(PO_FG_DONE_DATE)::DATE) AS WEEK,
+        DATE_TRUNC('week', ${prodDate("MAX(PO_FG_DONE_DATE)")}) AS WEEK,
         PROCESS_ORDER_FG,
         SUM(CASE WHEN ACTIVITY_CATEGORY = 'VA'   THEN NET_LEADTIME ELSE 0 END) AS va_min,
         SUM(CASE WHEN ACTIVITY_CATEGORY = 'NNVA' THEN NET_LEADTIME ELSE 0 END) AS nnva_min,
@@ -224,7 +291,7 @@ export async function getLeadTimeCompositionMonthly(filters: QueryFilters) {
       AVG(wip_min)  / 1440.0 AS WIP
     FROM (
       SELECT
-        DATE_TRUNC('month', MAX(PO_FG_DONE_DATE)::DATE) AS MONTH,
+        DATE_TRUNC('month', ${prodDate("MAX(PO_FG_DONE_DATE)")}) AS MONTH,
         PROCESS_ORDER_FG,
         SUM(CASE WHEN ACTIVITY_CATEGORY = 'VA'   THEN NET_LEADTIME ELSE 0 END) AS va_min,
         SUM(CASE WHEN ACTIVITY_CATEGORY = 'NNVA' THEN NET_LEADTIME ELSE 0 END) AS nnva_min,
@@ -249,7 +316,7 @@ export async function getLeadTimeWeeklyByPosition(filters: QueryFilters, grain?:
     SELECT WEEK, POSITION, AVG(pos_minutes) / 1440.0 AS AVG_DAYS
     FROM (
       SELECT
-        DATE_TRUNC('${unit}', MAX(PO_FG_DONE_DATE)::DATE) AS WEEK,
+        DATE_TRUNC('${unit}', ${prodDate("MAX(PO_FG_DONE_DATE)")}) AS WEEK,
         PROCESS_ORDER_FG,
         POSITION,
         SUM(NET_LEADTIME) AS pos_minutes
@@ -268,28 +335,29 @@ export async function getLeadTimeWeeklyByPosition(filters: QueryFilters, grain?:
 // X = COUNT(DISTINCT PROCESS_ORDER_FG), Y = AVG gross lead time (PO start → RECEIVE NDC stop) in days.
 // Limited to SKUs with fewer than 100 POs in the period (100+ = few outliers that compress the axis).
 // Lead time per stage (POSITION) × ACTIVITY_CATEGORY → Pareto stacked bar on /lead-time
-// DAYS = SUM(NET_LEADTIME) / COUNT(DISTINCT PO in period) / 1440 — contribution per PO, so bars add up.
+// DAYS = the ltSplitSql split (gross or nett) per PO, so the bars add up to the lead time.
 // WIP rows ("WIP AFTER <activity>") are also mapped to the stage of that activity (ATTACHED_STAGE),
 // so the chart can show WIP either as its own bar or folded into the stage it follows.
-export async function getLeadTimeByStageCategory(filters: QueryFilters) {
+export async function getLeadTimeByStageCategory(filters: QueryFilters, scope: LtScopeArg = "created", metric: LtMetricArg = "gross") {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
+  const binds = [...dateBinds, ...ltBinds(filters)];
+  const col = splitCol(metric);
   // ACTIVITY_SEQUENCE = process flow order 1–45 (PO 1 → WIP AFTER PO 2 → WEIGHING 3 … RECEIVE NDC 45), one per activity.
-  // ACTIVITY_ID is not an order (every WIP activity has 99).
+  // ACTIVITY_ID is not an order (every WIP activity has 99). Days = the ltSplitSql split ÷ POs with a value, so the
+  // bars add up to the gross / nett lead time (Scope sets where gross starts).
   return executeQuery<{ STAGE: string; ACTIVITY: string; MIN_ACTIVITY_ID: number; MIN_SEQUENCE: number | null; ATTACHED_STAGE: string; CATEGORY: string; DAYS: number }>(`
-    WITH base AS (
-      SELECT PROCESS_ORDER_FG, POSITION, ACTIVITY, ACTIVITY_ID, ACTIVITY_SEQUENCE, ACTIVITY_CATEGORY, NET_LEADTIME
-      FROM ${LT_TABLE}
+    WITH base AS (${ltSplitSql(`
+      SELECT * FROM ${LT_TABLE}
       WHERE ${datePred}
-        AND POSITION IS NOT NULL
-        ${ltWhere(filters)}
+        ${ltWhere(filters)}`, ltStartSql(scope))}
     ),
     act_pos AS (
       SELECT ACTIVITY, MAX(POSITION) AS PARENT_STAGE
       FROM base
-      WHERE POSITION <> 'WIP'
+      WHERE POSITION IS NOT NULL AND POSITION <> 'WIP'
       GROUP BY ACTIVITY
     ),
-    po AS (SELECT COUNT(DISTINCT PROCESS_ORDER_FG) AS N FROM base)
+    po AS (SELECT COUNT(*) AS N FROM (SELECT PROCESS_ORDER_FG, SUM(${col}) AS v FROM base GROUP BY PROCESS_ORDER_FG) x WHERE v IS NOT NULL)
     SELECT
       b.POSITION  AS STAGE,
       b.ACTIVITY  AS ACTIVITY,
@@ -297,21 +365,23 @@ export async function getLeadTimeByStageCategory(filters: QueryFilters) {
       MIN(b.ACTIVITY_SEQUENCE) AS MIN_SEQUENCE,
       CASE WHEN b.POSITION = 'WIP' THEN COALESCE(ap.PARENT_STAGE, 'WIP') ELSE b.POSITION END AS ATTACHED_STAGE,
       b.ACTIVITY_CATEGORY AS CATEGORY,
-      SUM(b.NET_LEADTIME) / 1440.0 / NULLIF(MAX(po.N), 0) AS DAYS
+      COALESCE(SUM(b.${col}), 0) / 1440.0 / NULLIF(MAX(po.N), 0) AS DAYS
     FROM base b
     LEFT JOIN act_pos ap
       ON b.POSITION = 'WIP' AND ap.ACTIVITY = REGEXP_REPLACE(b.ACTIVITY, '^WIP AFTER ', '')
     CROSS JOIN po
     WHERE b.ACTIVITY_CATEGORY IN ('VA', 'NNVA', 'UNVA')
+      AND b.POSITION IS NOT NULL
     GROUP BY b.POSITION, b.ACTIVITY, ATTACHED_STAGE, b.ACTIVITY_CATEGORY
-  `, [...dateBinds, ...ltBinds(filters)]);
+  `, [...binds, ...binds]);
 }
 
 // Box-plot percentiles per group process — min, p25, median, mean, p75, p90, max, count.
-// Groups POSITION codes into the 6 PROCESS_GROUPS; sums net lead time per PO per group first,
+// Groups POSITION codes into the 6 PROCESS_GROUPS; sums the ltSplitSql split (gross or nett) per PO per group first,
 // then computes percentiles across POs so they reflect per-PO-per-group experience.
-export async function getLeadTimeBoxPlot(filters: QueryFilters) {
+export async function getLeadTimeBoxPlot(filters: QueryFilters, scope: LtScopeArg = "created", metric: LtMetricArg = "gross") {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
+  const binds = [...dateBinds, ...ltBinds(filters)];
   return executeQuery<{
     STAGE: string; PO_COUNT: number;
     MIN_DAYS: number; P25_DAYS: number; MEDIAN_DAYS: number; MEAN_DAYS: number;
@@ -328,12 +398,12 @@ export async function getLeadTimeBoxPlot(filters: QueryFilters) {
           WHEN POSITION = 'RECEIVE NDC'                          THEN 'ndc'
           WHEN POSITION = 'WIP'                                  THEN 'wip'
         END AS STAGE,
-        SUM(NET_LEADTIME) / 1440.0 AS days
-      FROM ${LT_TABLE}
-      WHERE ${datePred}
-        AND POSITION IS NOT NULL
-        AND POSITION IN ('PO','TIMBANG','OLAH','CUCI OLAH','KEMAS 1','KEMAS 2','CUCI KEMAS','RECEIVE NDC','WIP')
-        ${ltWhere(filters)}
+        SUM(${splitCol(metric)}) / 1440.0 AS days
+      FROM (${ltSplitSql(`
+        SELECT * FROM ${LT_TABLE}
+        WHERE ${datePred}
+          ${ltWhere(filters)}`, ltStartSql(scope))}) x
+      WHERE POSITION IN ('PO','TIMBANG','OLAH','CUCI OLAH','KEMAS 1','KEMAS 2','CUCI KEMAS','RECEIVE NDC','WIP')
       GROUP BY PROCESS_ORDER_FG, STAGE
     )
     SELECT
@@ -347,10 +417,10 @@ export async function getLeadTimeBoxPlot(filters: QueryFilters) {
       PERCENTILE_CONT(0.9)  WITHIN GROUP (ORDER BY days)         AS P90_DAYS,
       MAX(days)                                                   AS MAX_DAYS
     FROM base
-    WHERE STAGE IS NOT NULL
+    WHERE STAGE IS NOT NULL AND days IS NOT NULL
     GROUP BY STAGE
     ORDER BY STAGE
-  `, [...dateBinds, ...ltBinds(filters)]);
+  `, [...binds, ...binds]);
 }
 
 // Lead time per stage (POSITION): actual vs standard → Overview Tactical view
@@ -380,8 +450,8 @@ export async function getLeadTimeStageVsStd(filters: QueryFilters) {
 // Lead time breakdown per plant → Overview Tactical table. Network row = GROUPING(PLANT) = 1.
 // Per PO: gross (PO start → RECEIVE NDC stop) and nett (ACTUAL, LINE_CATEGORY NOT NULL) as in getLeadTimeKPI.
 // ONTIME_PCT = share of POs with gross ≤ targetDays. Stage minutes are summed per plant × POSITION;
-// divide by PO_COUNT for days per PO (same basis as getLeadTimeStageVsStd).
-// basis = where gross starts (Overview Tactical toggle); stage minutes do not depend on it.
+// divide by GROSS_N / NETT_N for days per PO, so the process columns add up to gross / nett (ltSplitSql).
+// basis = where gross starts (Overview Tactical toggle) — it also sets the window the gross split covers.
 export async function getLeadTimeByPlant(filters: QueryFilters, targetDays: number, basis: "created" | "released" = "created") {
   const startSql = basis === "released" ? PO_RELEASED_AT_SQL : PO_CREATED_AT_SQL;
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
@@ -393,38 +463,41 @@ export async function getLeadTimeByPlant(filters: QueryFilters, targetDays: numb
       ${ltWhere(filters)}`;
 
   const [plantRows, stageRows] = await Promise.all([
-    executeQuery<{ IS_NETWORK: number; PLANT: string | null; PO_COUNT: number; GROSS_DAYS: number; NETT_DAYS: number; ONTIME_PCT: number | null; ONTIME_N: number; ATRISK_N: number; LATE_N: number }>(`
+    executeQuery<{ IS_NETWORK: number; PLANT: string | null; PO_COUNT: number; GROSS_N: number; NETT_N: number; GROSS_DAYS: number; NETT_DAYS: number; ONTIME_PCT: number | null; ONTIME_N: number; ATRISK_N: number; LATE_N: number }>(`
       WITH base AS (${base}),
       -- Plant rows: per (plant, PO). Network row: per PO over all its rows — a PO made in one plant and
       -- packed in another has no start or no end inside either plant, so a per-plant split would drop it
       -- (cross-plant POs are not attributed to a plant yet — docs/KNOWN_ISSUES.md).
-      po AS (
+      nett_po AS (${ltNettPerPoSql("SELECT * FROM base")}),
+      po_raw AS (
         SELECT
           PLANT,
           PROCESS_ORDER_FG,
           DATEDIFF('minute',
             ${startSql},
             ${NDC_RECEIVED_AT_SQL}
-          ) AS gross_minutes,
-          SUM(CASE WHEN ACTIVITY_TYPE = 'ACTUAL' AND LINE_CATEGORY IS NOT NULL THEN NET_LEADTIME END) AS nett_minutes
+          ) AS gross_minutes
         FROM base
         GROUP BY PLANT, PROCESS_ORDER_FG
       ),
-      po_network AS (
+      po AS (SELECT p.*, n.nett_minutes FROM po_raw p LEFT JOIN nett_po n ON n.NETT_PO_KEY = p.PROCESS_ORDER_FG),
+      po_network_raw AS (
         SELECT
           PROCESS_ORDER_FG,
           DATEDIFF('minute',
             ${startSql},
             ${NDC_RECEIVED_AT_SQL}
-          ) AS gross_minutes,
-          SUM(CASE WHEN ACTIVITY_TYPE = 'ACTUAL' AND LINE_CATEGORY IS NOT NULL THEN NET_LEADTIME END) AS nett_minutes
+          ) AS gross_minutes
         FROM base
         GROUP BY PROCESS_ORDER_FG
-      )
+      ),
+      po_network AS (SELECT p.*, n.nett_minutes FROM po_network_raw p LEFT JOIN nett_po n ON n.NETT_PO_KEY = p.PROCESS_ORDER_FG)
       SELECT
         0 AS IS_NETWORK,
         PLANT,
         COUNT(*) AS PO_COUNT,
+        COUNT(gross_minutes) AS GROSS_N,
+        COUNT(nett_minutes) AS NETT_N,
         AVG(gross_minutes) / 1440.0 AS GROSS_DAYS,
         AVG(nett_minutes) / 1440.0 AS NETT_DAYS,
         COUNT_IF(gross_minutes <= ? * 1440) * 100.0 / NULLIF(COUNT(gross_minutes), 0) AS ONTIME_PCT,
@@ -439,6 +512,8 @@ export async function getLeadTimeByPlant(filters: QueryFilters, targetDays: numb
         1 AS IS_NETWORK,
         NULL AS PLANT,
         COUNT(*) AS PO_COUNT,
+        COUNT(gross_minutes) AS GROSS_N,
+        COUNT(nett_minutes) AS NETT_N,
         AVG(gross_minutes) / 1440.0 AS GROSS_DAYS,
         AVG(nett_minutes) / 1440.0 AS NETT_DAYS,
         COUNT_IF(gross_minutes <= ? * 1440) * 100.0 / NULLIF(COUNT(gross_minutes), 0) AS ONTIME_PCT,
@@ -448,13 +523,14 @@ export async function getLeadTimeByPlant(filters: QueryFilters, targetDays: numb
         COUNT_IF(gross_minutes > ? * 1440 * 1.15) AS LATE_N
       FROM po_network
     `, [...binds, ...Array(5).fill(targetDays), ...Array(5).fill(targetDays)]),
-    // Per activity (Process view of the plant table); the route also sums them per POSITION
-    executeQuery<{ PLANT: string; STAGE: string; ACTIVITY: string; SEQ: number | null; MINUTES: number }>(`
-      SELECT PLANT, POSITION AS STAGE, ACTIVITY, MIN(ACTIVITY_SEQUENCE) AS SEQ, SUM(NET_LEADTIME) AS MINUTES
-      FROM (${base}) b
+    // Per activity (Process view of the plant table), split so the columns add up to gross / nett (ltSplitSql);
+    // the route also sums them per POSITION
+    executeQuery<{ PLANT: string; STAGE: string; ACTIVITY: string; SEQ: number | null; GROSS_MIN: number | null; NETT_MIN: number | null }>(`
+      SELECT PLANT, POSITION AS STAGE, ACTIVITY, MIN(ACTIVITY_SEQUENCE) AS SEQ, SUM(GROSS_MIN) AS GROSS_MIN, SUM(NETT_MIN) AS NETT_MIN
+      FROM (${ltSplitSql(base, startSql)}) b
       WHERE POSITION IS NOT NULL
       GROUP BY 1, 2, 3
-    `, binds),
+    `, [...binds, ...binds]),
   ]);
 
   return { plants: plantRows, stages: stageRows };
@@ -499,43 +575,44 @@ const SCATTER_DIM_COL: Record<ScatterDimension, string> = {
   sku:      "PRODUCT_CODE",
 };
 
-export async function getLeadTimeScatterByDim(filters: QueryFilters, dimension: ScatterDimension) {
+export async function getLeadTimeScatterByDim(filters: QueryFilters, dimension: ScatterDimension, scope: LtScopeArg = "created", metric: LtMetricArg = "gross") {
+  const startSql = ltStartSql(scope);
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
   const col = SCATTER_DIM_COL[dimension];
   // Brand includes null rows (shown as "(No Brand)"); other dims filter null.
   const nullLabel = dimension === "brand" ? `COALESCE(${col}, '(No Brand)')` : col;
-  const nullFilter = dimension === "brand" ? "" : `WHERE ${col} IS NOT NULL`;
+  const nett = metric === "nett";
+  const src = `SELECT * FROM ${LT_TABLE} WHERE ${datePred} ${ltWhere(filters)}`;
+  const binds = [...dateBinds, ...ltBinds(filters)];
   return executeQuery<{ DIM_VALUE: string; PO_COUNT: number; AVG_DAYS: number }>(`
     SELECT
       ${nullLabel}       AS DIM_VALUE,
-      COUNT(DISTINCT PROCESS_ORDER_FG) AS PO_COUNT,
-      AVG(gross_minutes) / 1440.0      AS AVG_DAYS
+      COUNT(DISTINCT sub.PROCESS_ORDER_FG) AS PO_COUNT,
+      AVG(${nett ? "n.nett_minutes" : "sub.gross_minutes"}) / 1440.0 AS AVG_DAYS
     FROM (
       SELECT
         PROCESS_ORDER_FG,
         MAX(${col}) AS ${col},
-        DATEDIFF('minute',
-          ${LEAD_TIME_START_SQL},
-          ${NDC_RECEIVED_AT_SQL}
-        ) AS gross_minutes
-      FROM ${LT_TABLE}
-      WHERE ${datePred}
-        ${ltWhere(filters)}
+        DATEDIFF('minute', ${startSql}, ${NDC_RECEIVED_AT_SQL}) AS gross_minutes
+      FROM (${src}) t
       GROUP BY PROCESS_ORDER_FG
-      HAVING ${LEAD_TIME_START_SQL} IS NOT NULL
-        AND ${NDC_RECEIVED_AT_SQL} IS NOT NULL
     ) sub
-    ${nullFilter}
+    ${nett ? `LEFT JOIN (${ltNettPerPoSql(src)}) n ON n.NETT_PO_KEY = sub.PROCESS_ORDER_FG` : ""}
+    WHERE ${nett ? "n.nett_minutes" : "sub.gross_minutes"} IS NOT NULL
+      ${dimension === "brand" ? "" : `AND ${col} IS NOT NULL`}
     GROUP BY ${nullLabel}
-    ${dimension === "sku" ? "HAVING COUNT(DISTINCT PROCESS_ORDER_FG) < 100" : ""}
-  `, [...dateBinds, ...ltBinds(filters)]);
+    ${dimension === "sku" ? "HAVING COUNT(DISTINCT sub.PROCESS_ORDER_FG) < 100" : ""}
+  `, nett ? [...binds, ...binds, ...binds] : binds);
 }
 
 // Top 10 SKU by lead time → composition / range chart on /lead-time
-// Per PO: gross lead time (PO start → RECEIVE NDC stop) + SUM(NET_LEADTIME) per ACTIVITY_CATEGORY.
-// Per SKU (≥5 POs): AVG / P10 / P90 of gross days, AVG VA / NNVA / UNVA days. Top 10 by AVG gross.
-export async function getLeadTimeTopSku(filters: QueryFilters) {
+// Per SKU (≥5 POs): AVG / P10 / P90 of the lead time (gross on the Scope, or nett) and AVG VA / NNVA / UNVA days
+// from the ltSplitSql split, so the three add up to the average. Top 10 by the average.
+export async function getLeadTimeTopSku(filters: QueryFilters, scope: LtScopeArg = "created", metric: LtMetricArg = "gross") {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
+  const binds = [...dateBinds, ...ltBinds(filters)];
+  const col = splitCol(metric);
+  // Per PO: lead time (gross on the Scope, or nett) and its VA / NNVA / UNVA split (ltSplitSql) — the three add up to it.
   return executeQuery<{
     PRODUCT_CODE: string; PRODUCT_NAME: string; PO_COUNT: number;
     AVG_DAYS: number; P10_DAYS: number; P90_DAYS: number; VA: number; NNVA: number; UNVA: number;
@@ -545,37 +622,36 @@ export async function getLeadTimeTopSku(filters: QueryFilters) {
         PROCESS_ORDER_FG,
         MAX(PRODUCT_CODE) AS PRODUCT_CODE,
         MAX(PRODUCT_NAME) AS PRODUCT_NAME,
-        DATEDIFF('minute',
-          ${LEAD_TIME_START_SQL},
-          ${NDC_RECEIVED_AT_SQL}
-        ) / 1440.0 AS gross_days,
-        SUM(CASE WHEN ACTIVITY_CATEGORY = 'VA'   THEN NET_LEADTIME ELSE 0 END) / 1440.0 AS va_days,
-        SUM(CASE WHEN ACTIVITY_CATEGORY = 'NNVA' THEN NET_LEADTIME ELSE 0 END) / 1440.0 AS nnva_days,
-        SUM(CASE WHEN ACTIVITY_CATEGORY = 'UNVA' THEN NET_LEADTIME ELSE 0 END) / 1440.0 AS unva_days
-      FROM ${LT_TABLE}
-      WHERE ${datePred}
-        ${ltWhere(filters)}
+        ${metric === "nett"
+          ? "SUM(NETT_MIN) / 1440.0"
+          : `CASE WHEN ${ltStartSql(scope)} IS NOT NULL AND ${NDC_RECEIVED_AT_SQL} IS NOT NULL
+              THEN DATEDIFF('minute', ${ltStartSql(scope)}, ${NDC_RECEIVED_AT_SQL}) / 1440.0 END`} AS lt_days,
+        SUM(CASE WHEN ACTIVITY_CATEGORY = 'VA'   THEN COALESCE(${col}, 0) ELSE 0 END) / 1440.0 AS va_days,
+        SUM(CASE WHEN ACTIVITY_CATEGORY = 'NNVA' THEN COALESCE(${col}, 0) ELSE 0 END) / 1440.0 AS nnva_days,
+        SUM(CASE WHEN ACTIVITY_CATEGORY = 'UNVA' THEN COALESCE(${col}, 0) ELSE 0 END) / 1440.0 AS unva_days
+      FROM (${ltSplitSql(`
+        SELECT * FROM ${LT_TABLE}
+        WHERE ${datePred}
+          ${ltWhere(filters)}`, ltStartSql(scope))}) x
       GROUP BY PROCESS_ORDER_FG
-      HAVING ${LEAD_TIME_START_SQL} IS NOT NULL
-        AND ${NDC_RECEIVED_AT_SQL} IS NOT NULL
     )
     SELECT
       PRODUCT_CODE,
       MAX(PRODUCT_NAME)                                          AS PRODUCT_NAME,
       COUNT(*)                                                   AS PO_COUNT,
-      AVG(gross_days)                                            AS AVG_DAYS,
-      PERCENTILE_CONT(0.1) WITHIN GROUP (ORDER BY gross_days)    AS P10_DAYS,
-      PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY gross_days)    AS P90_DAYS,
+      AVG(lt_days)                                               AS AVG_DAYS,
+      PERCENTILE_CONT(0.1) WITHIN GROUP (ORDER BY lt_days)       AS P10_DAYS,
+      PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY lt_days)       AS P90_DAYS,
       AVG(va_days)                                               AS VA,
       AVG(nnva_days)                                             AS NNVA,
       AVG(unva_days)                                             AS UNVA
     FROM po
-    WHERE PRODUCT_CODE IS NOT NULL
+    WHERE PRODUCT_CODE IS NOT NULL AND lt_days IS NOT NULL
     GROUP BY PRODUCT_CODE
     HAVING COUNT(*) >= 5
     ORDER BY AVG_DAYS DESC
     LIMIT 10
-  `, [...dateBinds, ...ltBinds(filters)]);
+  `, [...binds, ...binds]);
 }
 
 export async function getLeadTimeByPosition(filters: QueryFilters) {
@@ -583,20 +659,19 @@ export async function getLeadTimeByPosition(filters: QueryFilters) {
   const plantFilter = ltWhere(filters);
 
   const [nettRows, grossRows] = await Promise.all([
+    // Nett per stage = the nett split (ltSplitSql), so the stages add up to nett (PO / WIP have none)
     executeQuery<{ POSITION: string; AVG_HOURS: number }>(`
       SELECT POSITION, AVG(pos_minutes) / 60.0 AS AVG_HOURS
       FROM (
-        SELECT PROCESS_ORDER_FG, POSITION, SUM(NET_LEADTIME) AS pos_minutes
-        FROM ${LT_TABLE}
-        WHERE ${datePred}
-          AND ACTIVITY_TYPE = 'ACTUAL'
-          ${plantFilter}
+        SELECT PROCESS_ORDER_FG, POSITION, SUM(NETT_MIN) AS pos_minutes
+        FROM (${ltSplitSql(`SELECT * FROM ${LT_TABLE} WHERE ${datePred} ${plantFilter}`, LEAD_TIME_START_SQL)}) x
         GROUP BY PROCESS_ORDER_FG, POSITION
+        HAVING SUM(NETT_MIN) IS NOT NULL
       ) sub
       GROUP BY POSITION
       ORDER BY AVG_HOURS DESC
       LIMIT 10
-    `, [...dateBinds, ...ltBinds(filters)]),
+    `, [...dateBinds, ...ltBinds(filters), ...dateBinds, ...ltBinds(filters)]),
     executeQuery<{ POSITION: string; AVG_HOURS: number }>(`
       SELECT POSITION, AVG(pos_minutes) / 60.0 AS AVG_HOURS
       FROM (
@@ -619,11 +694,11 @@ export async function getLeadTimeByPosition(filters: QueryFilters) {
 export async function getLeadTimeTrend(filters: QueryFilters) {
   return executeQuery<{ WEEK: string; AVG_LEADTIME_DAYS: number; PLANT: string }>(`
     SELECT
-      DATE_TRUNC('week', PO_FG_DONE_DATE::DATE) AS WEEK,
+      DATE_TRUNC('week', ${prodDate("PO_FG_DONE_DATE")}) AS WEEK,
       PLANT,
       DATEDIFF('minute', MIN(PO_CREATED), MIN(PO_FG_DONE_DATE)) / 1440.0 AS AVG_LEADTIME_DAYS
     FROM ${LT_TABLE}
-    WHERE PO_FG_DONE_DATE::DATE BETWEEN ?::DATE AND ?::DATE
+    WHERE ${prodDate("PO_FG_DONE_DATE")} BETWEEN ?::DATE AND ?::DATE
       AND LINE_CATEGORY IS NOT NULL
     ${plantWhere(filters.plant)}
     GROUP BY WEEK, PLANT, PROCESS_ORDER_FG
@@ -690,113 +765,83 @@ export async function getYieldKPI(filters: QueryFilters) {
   };
 }
 
-// Output by production line — Line name, PO count, total released qty (pcs), % contribution.
-// Theoretical Output and Gap are not in the DB yet; the API returns null for those.
-export async function getOutputByLine(filters: QueryFilters, sel?: OutputSel | null) {
-  const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
-  const pw = plantWhere(filters.plant);
-  const sw = outputSelWhere(sel);
-  const pb = [...plantBinds(filters.plant), ...sw.binds];
-  return executeQuery<{ LINE_NAME: string; QTY_PO: number; QTY_REAL: number; PCT_CONTRIBUTION: number }>(`
-    WITH per_po AS (
-      SELECT
-        LINE_NAME,
-        PROCESS_ORDER_FG,
-        MAX(RELEASE_QTY) AS qty
-      FROM ${LT_TABLE}
-      WHERE ${datePred}
-        AND LINE_NAME IS NOT NULL
-        AND RELEASE_QTY IS NOT NULL
-        ${pw}
-        ${sw.sql}
-      GROUP BY LINE_NAME, PROCESS_ORDER_FG
-    ),
-    totals AS (SELECT NULLIF(SUM(qty), 0) AS grand_total FROM per_po)
-    SELECT
-      p.LINE_NAME,
-      COUNT(DISTINCT p.PROCESS_ORDER_FG)           AS QTY_PO,
-      SUM(p.qty)                                   AS QTY_REAL,
-      SUM(p.qty) * 100.0 / MAX(t.grand_total)      AS PCT_CONTRIBUTION
-    FROM per_po p CROSS JOIN totals t
-    GROUP BY p.LINE_NAME
-    ORDER BY QTY_REAL DESC
-  `, [...dateBinds, ...pb]);
-}
-
-// Output mix (Tactical → Output): FG released per group (brand / variant / SKU group) for the treemap,
-// and the top 10 SKU by released quantity. Same PO population as getOutputByLine (PO_FG_DONE_DATE,
-// one quantity per PO = MAX(RELEASE_QTY)).
+// ── Output — FG (Tactical → Output and the Output trend) ─────────────────────────────────────────────────────
+// One source for every FG chart: DATAMART_PRODUCTION_OUTPUT_FG, pcs, dated by CORRECTION_DATE — the same rows as the
+// FG KPI card, so every breakdown adds up to the card (before 2026-11-02 the breakdowns read RELEASE_QTY per PO from
+// the lead time data on PO_FG_DONE_DATE, and the line chart counted a PO on every line it passed). A row = one FG
+// release: SNFG_NAME = FG process order, COITEM_CODE / FINISHED_GOOD_NAME = SKU, LINE_NAME = filling / packing line.
+// Plant = the plant of the row's form (OUTPUT_PLANT_SQL). SKU group is not in the datamart — it comes from the PO's
+// lead time rows.
 export type OutputGroupDim = "brand" | "variant" | "su_group";
-
-const OUTPUT_GROUP_COL: Record<OutputGroupDim, string> = {
-  brand:    "PRODUCT_BRAND",
-  variant:  "PRODUCT_VARIANT",
-  su_group: "SKU_GROUP",
-};
-
-// Output cross-filter (Tactical → Output): a click on one Output chart filters the others (CLAUDE.md →
-// Chart cross-filter). Applied at PO level, so every Output query keeps its own population and date column.
 export type { OutputSel, OutputSelDim } from "@/lib/outputSel";
 
 const OUTPUT_NOT_SET = "(Not set)";
-const OUTPUT_SEL_COL: Record<OutputSelDim, string> = { ...OUTPUT_GROUP_COL, line: "LINE_NAME", form: "SEDIAAN" };
+const FG_SEL_COL: Record<OutputSelDim, string> = {
+  brand: "PRODUCT_BRAND_NAME", variant: "VARIANT_NAME", su_group: "SKU_GROUP", line: "LINE_NAME", form: "MATERIAL_FORM_NAME",
+};
 
-function outputSelWhere(sel?: OutputSel | null, poCol = "PROCESS_ORDER_FG"): { sql: string; binds: unknown[] } {
-  if (!sel) return { sql: "", binds: [] };
-  const col = OUTPUT_SEL_COL[sel.dim];
-  const pred = sel.value === OUTPUT_NOT_SET ? `${col} IS NULL` : `${col} = ?`;
+/** Filtered FG rows (with SKU_GROUP and PLANT) as an SQL source + its binds. */
+function fgRows(filters: QueryFilters, sel?: OutputSel | null): { sql: string; binds: unknown[] } {
+  const { sql: datePred, binds: dateBinds } = periodDateWhere("b.CORRECTION_DATE", filters.period, filters.startDate, filters.endDate);
+  const col = sel ? FG_SEL_COL[sel.dim] : undefined;
+  const selSql = !col ? "" : sel!.value === OUTPUT_NOT_SET ? `AND ${col} IS NULL` : `AND ${col} = ?`;
+  const selBinds = !col || sel!.value === OUTPUT_NOT_SET ? [] : [sel!.value];
   return {
-    sql: `AND ${poCol} IN (SELECT PROCESS_ORDER_FG FROM MIGRATION.CONTROL_TOWER.CT_MANUF_LEADTIME WHERE ${pred})`,
-    binds: sel.value === OUTPUT_NOT_SET ? [] : [sel.value],
+    sql: `
+      SELECT * FROM (
+        SELECT b.*, g.SKU_GROUP, ${OUTPUT_PLANT_SQL} AS PLANT
+        FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_FG b
+        LEFT JOIN (SELECT PROCESS_ORDER_FG, MAX(SKU_GROUP) AS SKU_GROUP FROM MIGRATION.CONTROL_TOWER.CT_MANUF_LEADTIME GROUP BY PROCESS_ORDER_FG) g
+          ON g.PROCESS_ORDER_FG = b.SNFG_NAME
+        WHERE ${datePred}
+          ${outputPlantWhere(filters.plant)}
+      ) f
+      WHERE 1 = 1 ${selSql}`,
+    binds: [...dateBinds, ...plantBinds(filters.plant), ...selBinds],
   };
 }
 
+/** FG per filling / packing line: process orders, released pcs, share of the total. */
+export async function getOutputByLine(filters: QueryFilters, sel?: OutputSel | null) {
+  const src = fgRows(filters, sel);
+  return executeQuery<{ LINE_NAME: string; QTY_PO: number; QTY_REAL: number; PCT_CONTRIBUTION: number }>(`
+    WITH b AS (SELECT COALESCE(x.LINE_NAME, '(Not set)') AS LINE_KEY, x.* FROM (${src.sql}) x),
+    totals AS (SELECT NULLIF(SUM(QUANTITY), 0) AS grand_total FROM b)
+    SELECT b.LINE_KEY AS LINE_NAME,
+      COUNT(DISTINCT b.SNFG_NAME)                      AS QTY_PO,
+      SUM(b.QUANTITY)                                  AS QTY_REAL,
+      SUM(b.QUANTITY) * 100.0 / MAX(t.grand_total)     AS PCT_CONTRIBUTION
+    FROM b CROSS JOIN totals t
+    GROUP BY b.LINE_KEY
+    ORDER BY QTY_REAL DESC
+  `, src.binds);
+}
+
+/** FG per brand / variant / SKU group (treemap) and the top 10 SKUs. */
 export async function getOutputMix(filters: QueryFilters, dim: OutputGroupDim = "brand", sel?: OutputSel | null, part: "all" | "groups" | "skus" = "all") {
-  const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
-  const pw = plantWhere(filters.plant);
-  const pb = [...plantBinds(filters.plant), ...outputSelWhere(sel).binds];
-  const sw = outputSelWhere(sel).sql;
-  const col = OUTPUT_GROUP_COL[dim];
+  const src = fgRows(filters, sel);
+  const col = FG_SEL_COL[dim];
   // GRP_RAW, not GRP: with COALESCE(GRP, …) AS GRP, ClickHouse reads GRP in GROUP BY as the alias
   // (Code 215 "not under aggregate function"); Snowflake reads the column.
-  const perPo = `
-    SELECT
-      PROCESS_ORDER_FG,
-      MAX(${col})        AS GRP_RAW,
-      MAX(PRODUCT_CODE)  AS PRODUCT_CODE,
-      MAX(PRODUCT_NAME)  AS PRODUCT_NAME,
-      MAX(RELEASE_QTY)   AS QTY
-    FROM ${LT_TABLE}
-    WHERE ${datePred}
-      AND RELEASE_QTY IS NOT NULL
-      ${pw}
-      ${sw}
-    GROUP BY PROCESS_ORDER_FG`;
   const [groups, skus] = await Promise.all([
     part === "skus" ? Promise.resolve([]) : executeQuery<{ GRP: string; QTY_PO: number; QTY_REAL: number }>(`
-      SELECT
-        COALESCE(GRP_RAW, '(Not set)')    AS GRP,
-        COUNT(DISTINCT PROCESS_ORDER_FG)  AS QTY_PO,
-        SUM(QTY)                          AS QTY_REAL
-      FROM (${perPo}) per_po
+      SELECT COALESCE(GRP_RAW, '(Not set)') AS GRP, COUNT(DISTINCT SNFG_NAME) AS QTY_PO, SUM(QUANTITY) AS QTY_REAL
+      FROM (SELECT ${col} AS GRP_RAW, SNFG_NAME, QUANTITY FROM (${src.sql}) x) g
       GROUP BY COALESCE(GRP_RAW, '(Not set)')
       ORDER BY QTY_REAL DESC
-    `, [...dateBinds, ...pb]),
+    `, src.binds),
     part === "groups" ? Promise.resolve([]) : executeQuery<{ PRODUCT_CODE: string; PRODUCT_NAME: string; QTY_PO: number; QTY_REAL: number; PCT_CONTRIBUTION: number }>(`
-      WITH per_po AS (${perPo}),
-      totals AS (SELECT NULLIF(SUM(QTY), 0) AS GRAND_TOTAL FROM per_po)
-      SELECT
-        p.PRODUCT_CODE,
-        MAX(p.PRODUCT_NAME)                       AS PRODUCT_NAME,
-        COUNT(DISTINCT p.PROCESS_ORDER_FG)        AS QTY_PO,
-        SUM(p.QTY)                                AS QTY_REAL,
-        SUM(p.QTY) * 100.0 / MAX(t.GRAND_TOTAL)   AS PCT_CONTRIBUTION
-      FROM per_po p CROSS JOIN totals t
-      WHERE p.PRODUCT_CODE IS NOT NULL
-      GROUP BY p.PRODUCT_CODE
+      WITH b AS (${src.sql}),
+      totals AS (SELECT NULLIF(SUM(QUANTITY), 0) AS GRAND_TOTAL FROM b)
+      SELECT b.COITEM_CODE AS PRODUCT_CODE, MAX(b.FINISHED_GOOD_NAME) AS PRODUCT_NAME,
+        COUNT(DISTINCT b.SNFG_NAME) AS QTY_PO, SUM(b.QUANTITY) AS QTY_REAL,
+        SUM(b.QUANTITY) * 100.0 / MAX(t.GRAND_TOTAL) AS PCT_CONTRIBUTION
+      FROM b CROSS JOIN totals t
+      WHERE b.COITEM_CODE IS NOT NULL
+      GROUP BY b.COITEM_CODE
       ORDER BY QTY_REAL DESC
       LIMIT 10
-    `, [...dateBinds, ...pb]),
+    `, src.binds),
   ]);
   return { groups, skus };
 }
@@ -843,25 +888,141 @@ export async function getOutputDetailStats(filters: QueryFilters) {
   };
 }
 
+// ── Output datamarts: plant ────────────────────────────────────────────────────────────────────────────────
+// The FG and Bulk datamarts have no PLANT column, but each material form is made in one plant (YTD 2026, FG pcs:
+// LIQUID 100% J2, SEMISOLID 99% J4, POWDER 100% J1; the form "J6" is plant J6). Output's plant is the plant of its
+// form (user decision 2026-11-02): the plant filter, the Output per Plant donut, Metric Trend By plant and the AI
+// plant drivers all use it, so they agree to the unit and add up to the card. A form not in the map → "(Not set)".
+// Update the map if a form moves plant; replace it once the datamarts carry a plant.
+const OUTPUT_FORM_PLANT: Record<string, string> = { LIQUID: "J2", SEMISOLID: "J4", POWDER: "J1", J6: "J6" };
+const OUTPUT_PLANT_SQL = `CASE MATERIAL_FORM_NAME ${Object.entries(OUTPUT_FORM_PLANT).map(([f, p]) => `WHEN '${f}' THEN '${p}'`).join(" ")} ELSE '${"(Not set)"}' END`;
+const outputPlantWhere = (plant?: string) => (hasPlant(plant) ? `AND ${OUTPUT_PLANT_SQL} = ?` : "");
+
+// ── Output — Bulk (Tactical → Output, FG / Bulk toggle = Bulk) ────────────────────────────────────────────────
+// One source for every Bulk chart: DATAMART_PRODUCTION_OUTPUT_OLAH, kg, dated by CORRECTION_DATE (same as the
+// Bulk KPI card). A row = one bulk batch: NOMO_NAME = bulk process order, COITEM_BULK_CODE / BULK_NAME = bulk SKU.
+// Cross-filter (OutputSel) reads the batch's own columns; SKU group does not exist for bulk.
+const BULK_SEL_COL: Partial<Record<OutputSelDim, string>> = {
+  brand: "PRODUCT_BRAND_NAME", variant: "VARIANT_NAME", line: "LINE_NAME", form: "MATERIAL_FORM_NAME",
+};
+export type BulkGroupDim = "brand" | "variant";
+
+/** Filtered bulk rows (with PLANT) as an SQL source + its binds. */
+function bulkRows(filters: QueryFilters, sel?: OutputSel | null): { sql: string; binds: unknown[] } {
+  const { sql: datePred, binds: dateBinds } = periodDateWhere("b.CORRECTION_DATE", filters.period, filters.startDate, filters.endDate);
+  const col = sel ? BULK_SEL_COL[sel.dim] : undefined;
+  const selSql = !col ? "" : sel!.value === OUTPUT_NOT_SET ? `AND b.${col} IS NULL` : `AND b.${col} = ?`;
+  const selBinds = !col || sel!.value === OUTPUT_NOT_SET ? [] : [sel!.value];
+  return {
+    sql: `
+      SELECT b.*, ${OUTPUT_PLANT_SQL} AS PLANT
+      FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_OLAH b
+      WHERE ${datePred}
+        ${outputPlantWhere(filters.plant)}
+        ${selSql}`,
+    binds: [...dateBinds, ...plantBinds(filters.plant), ...selBinds],
+  };
+}
+
+/** Bulk per mixing line: batches, realized vs theoretical kg, share of the total. */
+export async function getBulkOutputByLine(filters: QueryFilters, sel?: OutputSel | null) {
+  const src = bulkRows(filters, sel);
+  return executeQuery<{ LINE_NAME: string; QTY_PO: number; QTY_REAL: number; QTY_THEO: number; PCT_CONTRIBUTION: number }>(`
+    WITH b AS (SELECT COALESCE(x.LINE_NAME, '(Not set)') AS LINE_KEY, x.* FROM (${src.sql}) x),
+    totals AS (SELECT NULLIF(SUM(REALIZATION_QUANTITY), 0) AS grand_total FROM b)
+    SELECT b.LINE_KEY AS LINE_NAME,
+      COUNT(DISTINCT b.NOMO_NAME)                                  AS QTY_PO,
+      SUM(b.REALIZATION_QUANTITY)                                  AS QTY_REAL,
+      SUM(b.THEORETICAL_QUANTITY)                                  AS QTY_THEO,
+      SUM(b.REALIZATION_QUANTITY) * 100.0 / MAX(t.grand_total)     AS PCT_CONTRIBUTION
+    FROM b CROSS JOIN totals t
+    GROUP BY b.LINE_KEY
+    ORDER BY QTY_REAL DESC
+  `, src.binds);
+}
+
+/** Bulk per brand / variant (treemap) and the top 10 bulk SKUs. */
+export async function getBulkOutputMix(filters: QueryFilters, dim: BulkGroupDim = "brand", sel?: OutputSel | null, part: "all" | "groups" | "skus" = "all") {
+  const src = bulkRows(filters, sel);
+  const col = dim === "variant" ? "VARIANT_NAME" : "PRODUCT_BRAND_NAME";
+  const [groups, skus] = await Promise.all([
+    part === "skus" ? Promise.resolve([]) : executeQuery<{ GRP: string; QTY_PO: number; QTY_REAL: number }>(`
+      SELECT COALESCE(GRP_RAW, '(Not set)') AS GRP, COUNT(DISTINCT NOMO_NAME) AS QTY_PO, SUM(REALIZATION_QUANTITY) AS QTY_REAL
+      FROM (SELECT ${col} AS GRP_RAW, NOMO_NAME, REALIZATION_QUANTITY FROM (${src.sql}) x) g
+      GROUP BY COALESCE(GRP_RAW, '(Not set)')
+      ORDER BY QTY_REAL DESC
+    `, src.binds),
+    part === "groups" ? Promise.resolve([]) : executeQuery<{ PRODUCT_CODE: string; PRODUCT_NAME: string; QTY_PO: number; QTY_REAL: number; PCT_CONTRIBUTION: number }>(`
+      WITH b AS (${src.sql}),
+      totals AS (SELECT NULLIF(SUM(REALIZATION_QUANTITY), 0) AS GRAND_TOTAL FROM b)
+      SELECT b.COITEM_BULK_CODE AS PRODUCT_CODE, MAX(b.BULK_NAME) AS PRODUCT_NAME,
+        COUNT(DISTINCT b.NOMO_NAME) AS QTY_PO, SUM(b.REALIZATION_QUANTITY) AS QTY_REAL,
+        SUM(b.REALIZATION_QUANTITY) * 100.0 / MAX(t.GRAND_TOTAL) AS PCT_CONTRIBUTION
+      FROM b CROSS JOIN totals t
+      WHERE b.COITEM_BULK_CODE IS NOT NULL
+      GROUP BY b.COITEM_BULK_CODE
+      ORDER BY QTY_REAL DESC
+      LIMIT 10
+    `, src.binds),
+  ]);
+  return { groups, skus };
+}
+
+/** Bulk realized vs theoretical kg per week / month (Output trend bars, Bulk). */
+export async function getBulkOutputTrend(filters: QueryFilters, grain?: TrendGrain, sel?: OutputSel | null) {
+  const src = bulkRows(filters, sel);
+  return executeQuery<{ BUCKET: string; QTY_REAL: number; QTY_THEO: number }>(`
+    SELECT DATE_TRUNC('${truncUnit(grain)}', CORRECTION_DATE::DATE) AS BUCKET,
+      SUM(REALIZATION_QUANTITY) AS QTY_REAL, SUM(THEORETICAL_QUANTITY) AS QTY_THEO
+    FROM (${src.sql}) x
+    GROUP BY 1
+    ORDER BY 1
+  `, src.binds);
+}
+
+/** Output section mini cards + plant donut, following the plant filter and the Output cross-filter. FG and Bulk
+ *  each read their own datamart (fgRows / bulkRows), so the total is the KPI card's; plant = the form's plant. */
+export async function getOutputStats(filters: QueryFilters, metric: "fg" | "bulk", sel?: OutputSel | null) {
+  const bulk = metric === "bulk";
+  const src = bulk ? bulkRows(filters, sel) : fgRows(filters, sel);
+  const c = bulk
+    ? { qty: "REALIZATION_QUANTITY", theo: "SUM(THEORETICAL_QUANTITY)", sku: "COITEM_BULK_CODE", po: "NOMO_NAME" }
+    : { qty: "QUANTITY", theo: "NULL", sku: "COITEM_CODE", po: "SNFG_NAME" };
+  const [tot, byPlant] = await Promise.all([
+    executeQuery<{ TOTAL: number; THEO: number | null; SKU_COUNT: number; PO_COUNT: number }>(`
+      SELECT SUM(${c.qty}) AS TOTAL, ${c.theo} AS THEO, COUNT(DISTINCT ${c.sku}) AS SKU_COUNT, COUNT(DISTINCT ${c.po}) AS PO_COUNT
+      FROM (${src.sql}) x`, src.binds),
+    executeQuery<{ GRP: string; QTY: number }>(`
+      SELECT PLANT AS GRP, SUM(${c.qty}) AS QTY FROM (${src.sql}) x GROUP BY 1 ORDER BY QTY DESC`, src.binds),
+  ]);
+  return { total: Number(tot[0]?.TOTAL ?? 0), theoretical: tot[0]?.THEO == null ? null : Number(tot[0].THEO),
+    skuCount: Number(tot[0]?.SKU_COUNT ?? 0), poCount: Number(tot[0]?.PO_COUNT ?? 0),
+    byPlant: byPlant.map((r) => ({ name: r.GRP, qty: Number(r.QTY ?? 0) })) };
+}
+
 // Output (Bulk) → DATAMART_PRODUCTION_OUTPUT_OLAH.REALIZATION_QUANTITY filtered on CORRECTION_DATE
 // Output (FG)   → DATAMART_PRODUCTION_OUTPUT_FG.QUANTITY filtered on CORRECTION_DATE
+// Plant filter through the row's form (outputPlantWhere).
 export async function getOutputKPI(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("CORRECTION_DATE", filters.period, filters.startDate, filters.endDate);
-  const [bulkRows, fgRows] = await Promise.all([
+  const binds = [...dateBinds, ...plantBinds(filters.plant)];
+  const [bulk, fgRows] = await Promise.all([
     executeQuery<{ TOTAL_BULK: number }>(`
       SELECT SUM(REALIZATION_QUANTITY) AS TOTAL_BULK
       FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_OLAH
       WHERE ${datePred}
-    `, dateBinds),
+        ${outputPlantWhere(filters.plant)}
+    `, binds),
     executeQuery<{ TOTAL_FG: number }>(`
       SELECT SUM(QUANTITY) AS TOTAL_FG
       FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_FG
       WHERE ${datePred}
-    `, dateBinds),
+        ${outputPlantWhere(filters.plant)}
+    `, binds),
   ]);
 
   return {
-    acceptedBulkKg: bulkRows[0]?.TOTAL_BULK ?? 0,
+    acceptedBulkKg: bulk[0]?.TOTAL_BULK ?? 0,
     releasedFgPcs: fgRows[0]?.TOTAL_FG ?? 0,
   };
 }
@@ -879,18 +1040,18 @@ export async function getE2EProductivity(filters: QueryFilters) {
 }
 
 // Per-plant FG and E2E productivity — only to find which plant drives the Output / Productivity
-// cards (AI one-liner causes, lib/kpiNarrative.ts). FG comes from CT_MANUF_TRENDS because the card's
-// FG table has no PLANT column: use its shares, never its pcs, next to the card value.
+// cards (AI one-liner causes, lib/kpiNarrative.ts). FG = the card's FG datamart per plant of the form
+// (OUTPUT_PLANT_SQL), so the plants add up to the card.
 // E2E keeps SUM + COUNT so per-plant contributions add up exactly to the card's AVG.
 export async function getPlantDrivers(filters: QueryFilters) {
-  const fgDate  = periodDateWhere("PO_FG_DONE_DATE",    filters.period, filters.startDate, filters.endDate);
+  const fgDate  = periodDateWhere("CORRECTION_DATE",    filters.period, filters.startDate, filters.endDate);
   const e2eDate = periodDateWhere("KEMAS_COMPLETED_AT", filters.period, filters.startDate, filters.endDate);
   const [fgRows, e2eRows] = await Promise.all([
     executeQuery<{ PLANT: string; FG: number }>(`
-      SELECT PLANT, SUM(RELEASE_FG) AS FG
-      FROM MIGRATION.CONTROL_TOWER.CT_MANUF_TRENDS
+      SELECT ${OUTPUT_PLANT_SQL} AS PLANT, SUM(QUANTITY) AS FG
+      FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_FG
       WHERE ${fgDate.sql}
-      GROUP BY PLANT
+      GROUP BY 1
     `, fgDate.binds),
     executeQuery<{ PLANT: string; E2E_SUM: number; E2E_N: number }>(`
       SELECT PLANT, SUM(E2E_PRODUCTIVITY) AS E2E_SUM, COUNT(E2E_PRODUCTIVITY) AS E2E_N
@@ -987,7 +1148,7 @@ export async function getStageProductivity(filters: QueryFilters, stage: StagePr
   const dateCol = stage === "mixing" ? "OLAH_COMPLETED_AT" : "KEMAS_COMPLETED_AT";
   const { sql: datePred, binds: dateBinds } = periodDateWhere(dateCol, filters.period, filters.startDate, filters.endDate);
   const binds = [...dateBinds, ...plantBinds(filters.plant)];
-  const week = grain === "week" ? "DATE_TRUNC('week', DONE_AT::DATE)" : "NULL";
+  const week = grain === "week" ? `DATE_TRUNC('week', ${prodDate("DONE_AT")})` : "NULL";
   const unitSql = stage === "mixing"
     ? `SELECT PROCESS_ORDER_SFG, MAX(RELEASE_BULK) AS QTY, SUM(MANHOUR) AS MH, MAX(OLAH_COMPLETED_AT) AS DONE_AT
        FROM MIGRATION.CONTROL_TOWER.CT_MANUF_OLAH
@@ -1052,7 +1213,7 @@ export async function getOEEWeekly(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("KEMAS_COMPLETED_AT", filters.period, filters.startDate, filters.endDate);
   return executeQuery<{ WEEK: string; OEE: number }>(`
     SELECT
-      DATE_TRUNC('week', KEMAS_COMPLETED_AT::DATE) AS WEEK,
+      DATE_TRUNC('week', ${prodDate("KEMAS_COMPLETED_AT")}) AS WEEK,
       AVG(
         (CASE WHEN QTY_TOTAL > 0 THEN QTY_FG_GOOD::FLOAT / QTY_TOTAL ELSE 0 END) *
         (CASE WHEN ACTIVITY_PRODUCTIVITY_STD > 0
@@ -1072,7 +1233,7 @@ export async function getE2EWeekly(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("KEMAS_COMPLETED_AT", filters.period, filters.startDate, filters.endDate);
   return executeQuery<{ WEEK: string; AVG_PROD: number }>(`
     SELECT
-      DATE_TRUNC('week', KEMAS_COMPLETED_AT::DATE) AS WEEK,
+      DATE_TRUNC('week', ${prodDate("KEMAS_COMPLETED_AT")}) AS WEEK,
       AVG(E2E_PRODUCTIVITY) AS AVG_PROD
     FROM MIGRATION.CONTROL_TOWER.CT_MANUF_E2E
     WHERE ${datePred}
@@ -1090,7 +1251,7 @@ export async function getLeadTimeWeekly(filters: QueryFilters, grain?: TrendGrai
     SELECT WEEK, AVG(DAYS) AS AVG_DAYS
     FROM (
       SELECT
-        DATE_TRUNC('${unit}', PO_FG_DONE_DATE::DATE) AS WEEK,
+        DATE_TRUNC('${unit}', ${prodDate("PO_FG_DONE_DATE")}) AS WEEK,
         DATEDIFF('minute',
           ${LEAD_TIME_START_SQL},
           ${NDC_RECEIVED_AT_SQL}
@@ -1116,12 +1277,13 @@ export async function getOutputWeekly(filters: QueryFilters) {
       SUM(QUANTITY) AS TOTAL_FG
     FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_FG
     WHERE ${datePred}
+      ${outputPlantWhere(filters.plant)}
     GROUP BY 1
     ORDER BY 1
-  `, dateBinds);
+  `, [...dateBinds, ...plantBinds(filters.plant)]);
 }
 
-// Output Bulk weekly series → sparkline for dashboard card (no PLANT col in this table)
+// Output Bulk weekly series → sparkline for dashboard card (plant through the form, outputPlantWhere)
 export async function getBulkOutputWeekly(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("CORRECTION_DATE", filters.period, filters.startDate, filters.endDate);
   return executeQuery<{ WEEK: string; TOTAL_BULK: number }>(`
@@ -1130,9 +1292,10 @@ export async function getBulkOutputWeekly(filters: QueryFilters) {
       SUM(REALIZATION_QUANTITY) AS TOTAL_BULK
     FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_OLAH
     WHERE ${datePred}
+      ${outputPlantWhere(filters.plant)}
     GROUP BY 1
     ORDER BY 1
-  `, dateBinds);
+  `, [...dateBinds, ...plantBinds(filters.plant)]);
 }
 
 // Bulk Loss % weekly series → sparkline for dashboard card (no PLANT col)
@@ -1154,7 +1317,7 @@ export async function getRFTWeekly(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
   return executeQuery<{ WEEK: string; RFT_PCT: number }>(`
     SELECT
-      DATE_TRUNC('week', PO_FG_DONE_DATE::DATE) AS WEEK,
+      DATE_TRUNC('week', ${prodDate("PO_FG_DONE_DATE")}) AS WEEK,
       COUNT(CASE WHEN ACTIVITY <> 'ADJUST' THEN 1 END) * 100.0
         / NULLIF(COUNT(*), 0) AS RFT_PCT
     FROM ${LT_TABLE}
@@ -1175,13 +1338,13 @@ export async function getTrendsData(filters: QueryFilters) {
     RELEASE_FG: number;
   }>(`
     SELECT
-      DATE_TRUNC('week', PO_FG_DONE_DATE::DATE) AS WEEK,
+      DATE_TRUNC('week', ${prodDate("PO_FG_DONE_DATE")}) AS WEEK,
       PLANT,
       AVG(LEADTIME_IN_DAY)  AS AVG_LEADTIME,
       SUM(RELEASE_BULK)     AS RELEASE_BULK,
       SUM(RELEASE_FG)       AS RELEASE_FG
     FROM MIGRATION.CONTROL_TOWER.CT_MANUF_TRENDS
-    WHERE PO_FG_DONE_DATE::DATE BETWEEN ?::DATE AND ?::DATE
+    WHERE ${prodDate("PO_FG_DONE_DATE")} BETWEEN ?::DATE AND ?::DATE
     ${plantWhere(filters.plant)}
     GROUP BY 1, 2
     ORDER BY 1
@@ -1197,6 +1360,20 @@ export async function getTrendsData(filters: QueryFilters) {
 //   Batch:       SUM({FIXED [Process Order Fg]: MAX([Release Bulk])})
 // Every trend KPI also returns an "All plants" row per period (GROUPING SETS), computed from the raw rows —
 // the Overview TrendChart Overall view uses it, so sums / ratios are exact, not averages of plant values.
+// Output trend rows: one series per plant (the form's plant, OUTPUT_PLANT_SQL) + the "All plants" total.
+function outputTrendByPlant(src: { sql: string; binds: unknown[] }, qty: string, unit: TrendGrain) {
+  return executeQuery<{ WEEK: string; PLANT: string; KPI_VALUE: number }>(`
+    SELECT WEEK, PLANT_KEY AS PLANT, SUM(QTY) AS KPI_VALUE
+    FROM (SELECT DATE_TRUNC('${unit}', CORRECTION_DATE::DATE) AS WEEK, PLANT AS PLANT_KEY, ${qty} AS QTY FROM (${src.sql}) x) f
+    GROUP BY WEEK, PLANT_KEY
+    UNION ALL
+    SELECT DATE_TRUNC('${unit}', CORRECTION_DATE::DATE) AS WEEK, 'All plants' AS PLANT, SUM(${qty}) AS KPI_VALUE
+    FROM (${src.sql}) x
+    GROUP BY 1
+    ORDER BY WEEK
+  `, [...src.binds, ...src.binds]);
+}
+
 export async function getTrendKPIByPlant(
   filters: QueryFilters & { kpiType?: string; grain?: TrendGrain; outputSel?: OutputSel | null }
 ) {
@@ -1216,9 +1393,9 @@ export async function getTrendKPIByPlant(
       return executeQuery<{ WEEK: string; PLANT: string; KPI_VALUE: number; N: number; LATE: number }>(`
         WITH base AS (
           SELECT PROCESS_ORDER_FG, PLANT, ACTIVITY, ACTIVITY_START, ACTIVITY_STOP,
-            DATE_TRUNC('${unit}', PO_FG_DONE_DATE::DATE) AS WEEK
+            DATE_TRUNC('${unit}', ${prodDate("PO_FG_DONE_DATE")}) AS WEEK
           FROM ${LT_TABLE}
-          WHERE PO_FG_DONE_DATE::DATE BETWEEN ${dateRange}
+          WHERE ${prodDate("PO_FG_DONE_DATE")} BETWEEN ${dateRange}
             ${pf}
         ),
         by_plant AS (
@@ -1244,77 +1421,34 @@ export async function getTrendKPIByPlant(
       `, [startDate, endDate, ...plantBinds(plant), LEAD_TIME_TARGET_DAYS, LEAD_TIME_TARGET_DAYS]);
 
     case "upstream":
-      // Tableau LOD: {FIXED [Process Order Sfg]: MAX(Release_Bulk)/((SUM(Leadtime)/60)/SUM(Operators))} → AVG per week per plant
+    case "downstream": {
+      // Mixing (kg/manhour) / Filpac (pcs/manhour) — the same units and rule as the Productivity card's toggle
+      // (getStageProductivity): Σ qty / Σ manhour per week / month, so the trend's last point matches the card.
+      // Each unit (SFG for Mixing, activity for Filpac) counts in its own plant; "All plants" sums every unit
+      // (empty grouping-set PLANT, same detection as OEE — ClickHouse has no GROUPING()).
+      const mixing = kpiType === "upstream";
+      const doneCol = mixing ? "OLAH_COMPLETED_AT" : "KEMAS_COMPLETED_AT";
+      const unitSql = mixing
+        ? `SELECT PROCESS_ORDER_SFG, MAX(PLANT) AS UNIT_PLANT, MAX(RELEASE_BULK) AS QTY, SUM(MANHOUR) AS MH, MAX(OLAH_COMPLETED_AT) AS DONE_AT
+           FROM MIGRATION.CONTROL_TOWER.CT_MANUF_OLAH
+           WHERE ACTIVITY = 'MIXING' AND ${prodDate(doneCol)} BETWEEN ${dateRange} ${pf}
+           GROUP BY PROCESS_ORDER_SFG`
+        : `SELECT ACTIVITY_ID, MAX(PLANT) AS UNIT_PLANT, MAX(QTY_FG_GOOD) AS QTY, MAX(LEADTIME_IN_MINUTE) / 60.0 * MAX(OPERATOR_COUNT) AS MH, MAX(KEMAS_COMPLETED_AT) AS DONE_AT
+           FROM MIGRATION.CONTROL_TOWER.CT_MANUF_KEMAS
+           WHERE ACTIVITY = 'FILPAC' AND ${prodDate(doneCol)} BETWEEN ${dateRange} ${pf}
+           GROUP BY ACTIVITY_ID`;
       return executeQuery<{ WEEK: string; PLANT: string; KPI_VALUE: number }>(`
-        WITH activity_lvl AS (
-          SELECT
-            PROCESS_ORDER_SFG,
-            PLANT,
-            DATE_TRUNC('${unit}', OLAH_COMPLETED_AT::DATE) AS WEEK,
-            POSITION,
-            ACTIVITY,
-            ACTIVITY_ID,
-            MAX(CASE WHEN RELEASE_BULK IS NOT NULL THEN RELEASE_BULK END)       AS release_bulk_sfg,
-            MAX(CASE WHEN RELEASE_BULK IS NOT NULL THEN LEADTIME_IN_MINUTE END) AS leadtime_per_act,
-            MAX(CASE WHEN RELEASE_BULK IS NOT NULL THEN OPERATOR_COUNT END)     AS operator_per_act
-          FROM MIGRATION.CONTROL_TOWER.CT_MANUF_OLAH
-          WHERE OLAH_COMPLETED_AT::DATE BETWEEN ${dateRange}
-            ${pf}
-          GROUP BY PROCESS_ORDER_SFG, PLANT, WEEK, POSITION, ACTIVITY, ACTIVITY_ID
-        ),
-        position_lvl AS (
-          SELECT
-            PROCESS_ORDER_SFG, PLANT, WEEK,
-            MAX(release_bulk_sfg)      AS release_bulk_sfg,
-            SUM(leadtime_per_act)      AS leadtime_sum,
-            SUM(operator_per_act)      AS operator_per_position
-          FROM activity_lvl
-          GROUP BY PROCESS_ORDER_SFG, PLANT, WEEK, POSITION
-        ),
-        sfg_lvl AS (
-          SELECT
-            PROCESS_ORDER_SFG, PLANT, WEEK,
-            MAX(release_bulk_sfg)      AS max_release_bulk,
-            SUM(leadtime_sum)          AS total_leadtime_min,
-            SUM(operator_per_position) AS total_operators
-          FROM position_lvl
-          GROUP BY PROCESS_ORDER_SFG, PLANT, WEEK
-        )
-        SELECT
-          WEEK, PLANT,
-          AVG(
-            CASE WHEN total_leadtime_min > 0 AND total_operators > 0
-            THEN max_release_bulk / (total_leadtime_min / 60.0) / total_operators
-            END
-          ) AS KPI_VALUE
-        FROM sfg_lvl
-        WHERE max_release_bulk > 0
-        GROUP BY WEEK, PLANT
-        ORDER BY WEEK
-      `, [startDate, endDate, ...plantBinds(plant)]);
-
-    case "downstream":
-      // {FIXED [Process Order Fg]: SUM(QTY_FG_GOOD)/SUM(LT_HOURS)/MAX(OPERATORS)} → AVG per week
-      return executeQuery<{ WEEK: string; PLANT: string; KPI_VALUE: number }>(`
-        SELECT WEEK, PLANT, AVG(po_prod) AS KPI_VALUE
+        SELECT WK AS WEEK, CASE WHEN COALESCE(UNIT_PLANT, '') = '' THEN 'All plants' ELSE UNIT_PLANT END AS PLANT,
+          SUM(QTY) / NULLIF(SUM(MH), 0) AS KPI_VALUE
         FROM (
-          SELECT
-            PROCESS_ORDER_FG,
-            DATE_TRUNC('${unit}', KEMAS_COMPLETED_AT::DATE) AS WEEK,
-            PLANT,
-            SUM(QTY_FG_GOOD)
-              / NULLIF(SUM(LEADTIME_IN_MINUTE) / 60.0, 0)
-              / NULLIF(MAX(OPERATOR_COUNT), 0) AS po_prod
-          FROM MIGRATION.CONTROL_TOWER.CT_MANUF_KEMAS
-          WHERE KEMAS_COMPLETED_AT::DATE BETWEEN ${dateRange}
-            AND LEADTIME_IN_MINUTE > 0
-            AND OPERATOR_COUNT > 0
-            ${pf}
-          GROUP BY PROCESS_ORDER_FG, WEEK, PLANT
-        ) sub
-        GROUP BY WEEK, PLANT
-        ORDER BY WEEK
+          SELECT DATE_TRUNC('${unit}', ${prodDate("DONE_AT")}) AS WK, COALESCE(UNIT_PLANT, '(Not set)') AS UNIT_PLANT, QTY, MH
+          FROM (${unitSql}) u
+          WHERE QTY > 0 AND MH > 0
+        ) w
+        GROUP BY GROUPING SETS ((WK, UNIT_PLANT), (WK))
+        ORDER BY WK
       `, [startDate, endDate, ...plantBinds(plant)]);
+    }
 
     case "e2e":
       // {FIXED [Process Order Fg]: AVG([E2E Productivity])} → AVG per week per plant
@@ -1323,11 +1457,11 @@ export async function getTrendKPIByPlant(
         FROM (
           SELECT
             PROCESS_ORDER_FG,
-            DATE_TRUNC('${unit}', KEMAS_COMPLETED_AT::DATE) AS WEEK,
+            DATE_TRUNC('${unit}', ${prodDate("KEMAS_COMPLETED_AT")}) AS WEEK,
             PLANT,
             AVG(E2E_PRODUCTIVITY) AS po_prod
           FROM MIGRATION.CONTROL_TOWER.CT_MANUF_E2E
-          WHERE KEMAS_COMPLETED_AT::DATE BETWEEN ${dateRange}
+          WHERE ${prodDate("KEMAS_COMPLETED_AT")} BETWEEN ${dateRange}
             ${pf}
           GROUP BY PROCESS_ORDER_FG, WEEK, PLANT
         ) sub
@@ -1336,35 +1470,20 @@ export async function getTrendKPIByPlant(
       `, [startDate, endDate, ...plantBinds(plant)]);
 
     case "output":
-      // SUM({FIXED [Process Order Fg]: SUM([Release Fg])}) → SUM per week per plant
-      return executeQuery<{ WEEK: string; PLANT: string; KPI_VALUE: number }>(`
-        SELECT WEEK, CASE WHEN COALESCE(PLANT, '') = '' THEN 'All plants' ELSE PLANT END AS PLANT, SUM(po_fg) AS KPI_VALUE
-        FROM (
-          SELECT
-            PROCESS_ORDER_FG,
-            DATE_TRUNC('${unit}', PO_FG_DONE_DATE::DATE) AS WEEK,
-            PLANT,
-            SUM(RELEASE_FG) AS po_fg
-          FROM MIGRATION.CONTROL_TOWER.CT_MANUF_TRENDS
-          WHERE PO_FG_DONE_DATE::DATE BETWEEN ${dateRange}
-            ${pf}
-            ${outputSelWhere(filters.outputSel).sql}
-          GROUP BY PROCESS_ORDER_FG, WEEK, PLANT
-        ) sub
-        GROUP BY GROUPING SETS ((WEEK, PLANT), (WEEK))
-        ORDER BY WEEK
-      `, [startDate, endDate, ...plantBinds(plant), ...outputSelWhere(filters.outputSel).binds]);
+      // Released FG pcs per week / month from the FG datamart (CORRECTION_DATE) — the same rows as the Output card
+      // and every Tactical FG chart. By plant = the form's plant (outputTrendByPlant).
+      return outputTrendByPlant(fgRows({ plant, startDate, endDate }, filters.outputSel), "QUANTITY", unit);
 
     case "oee":
       return executeQuery<{ WEEK: string; PLANT: string; KPI_VALUE: number }>(`
-        SELECT DATE_TRUNC('${unit}', KEMAS_COMPLETED_AT::DATE) AS WEEK, CASE WHEN COALESCE(PLANT, '') = '' THEN 'All plants' ELSE PLANT END AS PLANT,
+        SELECT DATE_TRUNC('${unit}', ${prodDate("KEMAS_COMPLETED_AT")}) AS WEEK, CASE WHEN COALESCE(PLANT, '') = '' THEN 'All plants' ELSE PLANT END AS PLANT,
           AVG(
             (CASE WHEN QTY_TOTAL > 0 THEN QTY_FG_GOOD::FLOAT / QTY_TOTAL ELSE 0 END) *
             (CASE WHEN ACTIVITY_PRODUCTIVITY_STD > 0
               THEN LEAST(PRODUCTIVITY::FLOAT / ACTIVITY_PRODUCTIVITY_STD, 1.0) ELSE 0 END)
           ) * 100 AS KPI_VALUE
         FROM MIGRATION.CONTROL_TOWER.CT_MANUF_KEMAS
-        WHERE KEMAS_COMPLETED_AT::DATE BETWEEN ${dateRange}
+        WHERE ${prodDate("KEMAS_COMPLETED_AT")} BETWEEN ${dateRange}
           ${pf}
         GROUP BY GROUPING SETS ((WEEK, PLANT), (WEEK))
         ORDER BY WEEK
@@ -1373,13 +1492,13 @@ export async function getTrendKPIByPlant(
     case "rft":
       // N + LATE (here: activities without ADJUST) feed the Laney P′ chart, same as lead time
       return executeQuery<{ WEEK: string; PLANT: string; KPI_VALUE: number; N: number; LATE: number }>(`
-        SELECT DATE_TRUNC('${unit}', PO_FG_DONE_DATE::DATE) AS WEEK, CASE WHEN COALESCE(PLANT, '') = '' THEN 'All plants' ELSE PLANT END AS PLANT,
+        SELECT DATE_TRUNC('${unit}', ${prodDate("PO_FG_DONE_DATE")}) AS WEEK, CASE WHEN COALESCE(PLANT, '') = '' THEN 'All plants' ELSE PLANT END AS PLANT,
           COUNT(CASE WHEN ACTIVITY <> 'ADJUST' THEN 1 END) * 100.0
             / NULLIF(COUNT(*), 0) AS KPI_VALUE,
           COUNT(*) AS N,
           COUNT(CASE WHEN ACTIVITY <> 'ADJUST' THEN 1 END) AS LATE
         FROM ${LT_TABLE}
-        WHERE PO_FG_DONE_DATE::DATE BETWEEN ${dateRange}
+        WHERE ${prodDate("PO_FG_DONE_DATE")} BETWEEN ${dateRange}
           ${pf}
         GROUP BY GROUPING SETS ((WEEK, PLANT), (WEEK))
         ORDER BY WEEK
@@ -1388,10 +1507,10 @@ export async function getTrendKPIByPlant(
     case "productivity":
       // E2E productivity — same source and rule as the Overview card (getE2EProductivity): AVG(E2E_PRODUCTIVITY)
       return executeQuery<{ WEEK: string; PLANT: string; KPI_VALUE: number }>(`
-        SELECT DATE_TRUNC('${unit}', KEMAS_COMPLETED_AT::DATE) AS WEEK, CASE WHEN COALESCE(PLANT, '') = '' THEN 'All plants' ELSE PLANT END AS PLANT,
+        SELECT DATE_TRUNC('${unit}', ${prodDate("KEMAS_COMPLETED_AT")}) AS WEEK, CASE WHEN COALESCE(PLANT, '') = '' THEN 'All plants' ELSE PLANT END AS PLANT,
           AVG(E2E_PRODUCTIVITY) AS KPI_VALUE
         FROM MIGRATION.CONTROL_TOWER.CT_MANUF_E2E
-        WHERE KEMAS_COMPLETED_AT::DATE BETWEEN ${dateRange}
+        WHERE ${prodDate("KEMAS_COMPLETED_AT")} BETWEEN ${dateRange}
           ${pf}
         GROUP BY GROUPING SETS ((WEEK, PLANT), (WEEK))
         ORDER BY WEEK
@@ -1408,6 +1527,10 @@ export async function getTrendKPIByPlant(
         GROUP BY WEEK
         ORDER BY WEEK
       `, [startDate, endDate]);
+
+    case "output_bulk":
+      // Output trend when the Output card is on Bulk: kg per week / month (CORRECTION_DATE, same as the card).
+      return outputTrendByPlant(bulkRows({ plant, startDate, endDate }), "REALIZATION_QUANTITY", unit);
 
     default:
       return [] as { WEEK: string; PLANT: string; KPI_VALUE: number }[];
@@ -1456,22 +1579,17 @@ export async function getLeadTimeGroupProcess(filters: QueryFilters) {
 }
 
 // Tactical Overview histogram (Lead Time tab): 2-day bins up to >38d, with mean/median/stddev/total.
-// gross = start (basis) → RECEIVE NDC; nett = SUM(NET_LEADTIME) of ACTUAL rows with a LINE_CATEGORY (same as getLeadTimeKPI),
+// gross = start (basis) → RECEIVE NDC; nett = first Weighing → Receive NDC minus WIP (ltNettPerPoSql, same as getLeadTimeKPI),
 // which does not depend on the basis.
 export async function getLeadTimeDistributionBins(filters: QueryFilters, basis: "created" | "released" = "created", metric: "gross" | "nett" = "gross") {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
   const startSql = basis === "released" ? PO_RELEASED_AT_SQL : PO_CREATED_AT_SQL;
   const grossMinutes = `DATEDIFF('minute', ${startSql}, ${NDC_RECEIVED_AT_SQL})`;
-  const nettMinutes = "SUM(CASE WHEN LINE_CATEGORY IS NOT NULL THEN NET_LEADTIME END)";
+  // Nett reads every row type (WIP rows mark the time left out), so no ACTUAL filter there
   const perPo = metric === "nett"
-    ? `SELECT PROCESS_ORDER_FG, ${nettMinutes} / 1440.0 AS lt_days
-      FROM ${LT_TABLE}
-      WHERE PO_FG_DONE_DATE IS NOT NULL
-        AND ACTIVITY_TYPE = 'ACTUAL'
-        AND ${datePred}
-        ${ltWhere(filters)}
-      GROUP BY PROCESS_ORDER_FG
-      HAVING ${nettMinutes} IS NOT NULL AND ${nettMinutes} >= 0`
+    ? `SELECT NETT_PO_KEY AS PROCESS_ORDER_FG, nett_minutes / 1440.0 AS lt_days
+      FROM (${ltNettPerPoSql(`SELECT * FROM ${LT_TABLE} WHERE PO_FG_DONE_DATE IS NOT NULL AND ${datePred} ${ltWhere(filters)}`)}) n
+      WHERE nett_minutes IS NOT NULL`
     : `SELECT PROCESS_ORDER_FG, ${grossMinutes} / 1440.0 AS lt_days
       FROM ${LT_TABLE}
       WHERE PO_FG_DONE_DATE IS NOT NULL
@@ -1507,14 +1625,14 @@ export async function getLeadTimeDistributionBins(filters: QueryFilters, basis: 
       s.total_pos   AS TOTAL_POS
     FROM bins b CROSS JOIN stats s
     ORDER BY b.bin_start
-  `, [...dateBinds, ...ltBinds(filters)]);
+  `, Array(metric === "nett" ? 2 : 1).fill([...dateBinds, ...ltBinds(filters)]).flat());
 }
 
 // Lead Time page → Analysis tab: one row per PO under the distribution histogram (same population as
 // getLeadTimeDistributionBins: completed in the period, ACTUAL rows, Lead Time page filters). Gross = start
-// (PO Created / Released) → RECEIVE NDC; nett = active time (LINE_CATEGORY rows). Per process group (PROCESS_GROUPS):
-// gross = sum of each activity's span (first start → last stop), nett = sum of NET_LEADTIME — same formulas as the
-// sunburst, per PO. The browser bins the POs with the same rule as the SQL to filter by a clicked bar.
+// (PO Created / Released) → RECEIVE NDC; nett = first Weighing → Receive NDC minus WIP. Per process group (PROCESS_GROUPS):
+// the ltSplitSql split, so the group columns add up to the PO's gross / nett — same rule as the plant table and the
+// sunburst. The browser bins the POs with the same rule as the SQL to filter by a clicked bar.
 const PO_GROUP_COLS: { key: string; positions: string[] }[] = [
   { key: "PO",       positions: ["PO"] },
   { key: "WEIGHING", positions: ["TIMBANG"] },
@@ -1532,11 +1650,10 @@ export type LeadTimePoRow = {
 export async function getLeadTimePoList(filters: QueryFilters, basis: "created" | "released" = "created") {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
   const startSql = basis === "released" ? PO_RELEASED_AT_SQL : PO_CREATED_AT_SQL;
-  const nettMinutes = "SUM(CASE WHEN LINE_CATEGORY IS NOT NULL THEN NET_LEADTIME END)";
   const groupCols = PO_GROUP_COLS.map(({ key, positions }) => {
     const inList = positions.map((p) => `'${p}'`).join(", ");
-    return `SUM(CASE WHEN POSITION IN (${inList}) THEN span_min END) / 1440.0 AS G_${key},
-      SUM(CASE WHEN POSITION IN (${inList}) THEN net_min END) / 1440.0 AS N_${key}`;
+    return `SUM(CASE WHEN POSITION IN (${inList}) THEN GROSS_MIN END) / 1440.0 AS G_${key},
+      SUM(CASE WHEN POSITION IN (${inList}) THEN NETT_MIN END) / 1440.0 AS N_${key}`;
   }).join(",\n      ");
   return executeQuery<LeadTimePoRow>(`
     WITH lt_rows AS (
@@ -1554,32 +1671,29 @@ export async function getLeadTimePoList(filters: QueryFilters, basis: "created" 
         MAX(PLANT)        AS PLANT,
         CASE WHEN ${startSql} IS NOT NULL AND ${NDC_RECEIVED_AT_SQL} IS NOT NULL
                AND DATEDIFF('minute', ${startSql}, ${NDC_RECEIVED_AT_SQL}) >= 0
-             THEN DATEDIFF('minute', ${startSql}, ${NDC_RECEIVED_AT_SQL}) / 1440.0 END AS GROSS_DAYS,
-        CASE WHEN ${nettMinutes} >= 0 THEN ${nettMinutes} / 1440.0 END AS NETT_DAYS
+             THEN DATEDIFF('minute', ${startSql}, ${NDC_RECEIVED_AT_SQL}) / 1440.0 END AS GROSS_DAYS
       FROM lt_rows
       GROUP BY PROCESS_ORDER_FG
     ),
-    act AS (
-      SELECT PROCESS_ORDER_FG, POSITION, ACTIVITY,
-        GREATEST(COALESCE(DATEDIFF('minute', MIN(ACTIVITY_START), MAX(ACTIVITY_STOP)), 0), 0) AS span_min,
-        COALESCE(SUM(NET_LEADTIME), 0) AS net_min
-      FROM lt_rows
-      WHERE POSITION IS NOT NULL
-      GROUP BY PROCESS_ORDER_FG, POSITION, ACTIVITY
-    ),
+    -- Group columns: the split that adds up to gross / nett (ltSplitSql) — every row type, not only ACTUAL.
+    -- Nett per PO = the sum of its nett split (first Weighing → Receive NDC minus WIP).
     grp AS (
       SELECT PROCESS_ORDER_FG,
+      SUM(NETT_MIN) / 1440.0 AS NETT_DAYS,
       ${groupCols}
-      FROM act
+      FROM (${ltSplitSql(`
+        SELECT * FROM ${LT_TABLE}
+        WHERE PO_FG_DONE_DATE IS NOT NULL AND ${datePred}
+          ${ltWhere(filters)}`, startSql)}) x
       GROUP BY PROCESS_ORDER_FG
     )
-    SELECT po.PROCESS_ORDER_FG, po.PRODUCT_CODE, po.PRODUCT_NAME, po.PLANT, po.GROSS_DAYS, po.NETT_DAYS,
+    SELECT po.PROCESS_ORDER_FG, po.PRODUCT_CODE, po.PRODUCT_NAME, po.PLANT, po.GROSS_DAYS, grp.NETT_DAYS,
       ${PO_GROUP_COLS.map(({ key }) => `grp.G_${key}, grp.N_${key}`).join(", ")}
     FROM po LEFT JOIN grp ON grp.PROCESS_ORDER_FG = po.PROCESS_ORDER_FG
-    WHERE po.GROSS_DAYS IS NOT NULL OR po.NETT_DAYS IS NOT NULL
+    WHERE po.GROSS_DAYS IS NOT NULL OR grp.NETT_DAYS IS NOT NULL
     ORDER BY po.GROSS_DAYS DESC NULLS LAST
     LIMIT 50000
-  `, [...dateBinds, ...ltBinds(filters)]);
+  `, Array(3).fill([...dateBinds, ...ltBinds(filters)]).flat());
 }
 
 // Lead Time page → Analysis tab: "Lead Time per Line" bubble chart + "Lead Time SKU per Line" table.
@@ -1590,21 +1704,24 @@ export async function getLeadTimePoList(filters: QueryFilters, basis: "created" 
 export type LineActivity = "mixing" | "filpac";
 const LINE_POSITIONS: Record<LineActivity, string[]> = { mixing: ["OLAH"], filpac: ["KEMAS 1", "KEMAS 2"] };
 
-export async function getLeadTimeByLineSku(filters: QueryFilters, activity: LineActivity = "filpac") {
+export async function getLeadTimeByLineSku(filters: QueryFilters, activity: LineActivity = "filpac", scope: LtScopeArg = "created", metric: LtMetricArg = "gross") {
+  const startSql = ltStartSql(scope);
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
   const positions = LINE_POSITIONS[activity].map((p) => `'${p}'`).join(", ");
-  // Two CTEs: gross reads all rows per PO so PO+NDC rows are visible (same pattern as getLeadTimeAnalysisStats);
+  // Two CTEs: per_po reads all rows per PO so PO+NDC rows are visible (same gross / nett as getLeadTimeAnalysisStats);
   // per_sku uses ACTUAL+POSITION filter like the original to get LINE_NAME and span.
-  return executeQuery<{ LINE_NAME: string; PRODUCT_CODE: string | null; PRODUCT_NAME: string | null; PO_COUNT: number; SPAN_DAYS: number; QTY: number | null; AVG_GROSS_DAYS: number | null }>(`
-    WITH gross AS (
+  const ltCol = metric === "nett" ? "nett_days" : "gross_days";
+  return executeQuery<{ LINE_NAME: string; PRODUCT_CODE: string | null; PRODUCT_NAME: string | null; PO_COUNT: number; SPAN_DAYS: number; QTY: number | null; AVG_LT_DAYS: number | null }>(`
+    WITH per_po AS (
       SELECT
         PROCESS_ORDER_FG,
-        DATEDIFF('minute', ${PO_RELEASED_AT_SQL}, ${NDC_RECEIVED_AT_SQL}) / 1440.0 AS gross_days
+        DATEDIFF('minute', ${startSql}, ${NDC_RECEIVED_AT_SQL}) / 1440.0 AS gross_days,
+        MAX(n.nett_minutes) / 1440.0 AS nett_days
       FROM ${LT_TABLE}
+      ${ltNettJoin(datePred, filters)}
       WHERE ${datePred}
         ${ltWhere(filters)}
       GROUP BY PROCESS_ORDER_FG
-      HAVING ${PO_RELEASED_AT_SQL} IS NOT NULL AND ${NDC_RECEIVED_AT_SQL} IS NOT NULL
     ),
     per_sku AS (
       SELECT
@@ -1630,11 +1747,11 @@ export async function getLeadTimeByLineSku(filters: QueryFilters, activity: Line
       COUNT(*) AS PO_COUNT,
       SUM(s.span_days) AS SPAN_DAYS,
       SUM(s.qty) AS QTY,
-      AVG(g.gross_days) AS AVG_GROSS_DAYS
+      AVG(g.${ltCol}) AS AVG_LT_DAYS
     FROM per_sku s
-    LEFT JOIN gross g ON g.PROCESS_ORDER_FG = s.PROCESS_ORDER_FG
+    LEFT JOIN per_po g ON g.PROCESS_ORDER_FG = s.PROCESS_ORDER_FG
     GROUP BY s.LINE_NAME, s.PRODUCT_CODE
-  `, [...dateBinds, ...ltBinds(filters), ...dateBinds, ...ltBinds(filters)]);
+  `, Array(4).fill([...dateBinds, ...ltBinds(filters)]).flat());
 }
 
 // Tactical Overview gauge stats (Lead Time tab): max gross LT (gauge right end), avg PO-stage days, PO count.
@@ -1674,7 +1791,7 @@ export async function getLeadTimeTacticalStats(filters: QueryFilters) {
 }
 
 // ── Lead Time page (Analysis tab) ─────────────────────────────────────────────
-// Per PO: gross = start (scope: PO Created / Released) → RECEIVE NDC; nett = SUM(NET_LEADTIME) of ACTUAL rows with a
+// Per PO: gross = start (scope: PO Created / Released) → RECEIVE NDC; nett = ltNettJoin (first Weighing → NDC minus WIP); was rows with a
 // LINE_CATEGORY (same as getLeadTimeKPI). Stats are over POs that have the value.
 export async function getLeadTimeAnalysisStats(filters: QueryFilters, scope: "created" | "released" = "created") {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
@@ -1687,8 +1804,9 @@ export async function getLeadTimeAnalysisStats(filters: QueryFilters, scope: "cr
     WITH per_po AS (
       SELECT PROCESS_ORDER_FG,
         DATEDIFF('minute', ${startSql}, ${NDC_RECEIVED_AT_SQL}) / 1440.0 AS gross,
-        SUM(CASE WHEN ACTIVITY_TYPE = 'ACTUAL' AND LINE_CATEGORY IS NOT NULL THEN NET_LEADTIME END) / 1440.0 AS nett
+        MAX(n.nett_minutes) / 1440.0 AS nett
       FROM ${LT_TABLE}
+      ${ltNettJoin(datePred, filters)}
       WHERE ${datePred}
         ${ltWhere(filters)}
       GROUP BY PROCESS_ORDER_FG
@@ -1709,7 +1827,7 @@ export async function getLeadTimeAnalysisStats(filters: QueryFilters, scope: "cr
       COUNT_IF(gross > ? AND gross <= ? * 1.15) AS AT_RISK,
       COUNT_IF(gross > ? * 1.15) AS LATE
     FROM per_po
-  `, [...dateBinds, ...ltBinds(filters), LEAD_TIME_TARGET_DAYS, LEAD_TIME_TARGET_DAYS, LEAD_TIME_TARGET_DAYS, LEAD_TIME_TARGET_DAYS]);
+  `, [...Array(3).fill([...dateBinds, ...ltBinds(filters)]).flat(), LEAD_TIME_TARGET_DAYS, LEAD_TIME_TARGET_DAYS, LEAD_TIME_TARGET_DAYS, LEAD_TIME_TARGET_DAYS]);
   return rows[0];
 }
 
@@ -1721,47 +1839,49 @@ export async function getLeadTimeAnalysisWeekly(filters: QueryFilters, scope: "c
     SELECT WEEK, AVG(gross) AS GROSS, AVG(nett) AS NETT
     FROM (
       SELECT PROCESS_ORDER_FG,
-        DATE_TRUNC('week', MAX(PO_FG_DONE_DATE)::DATE) AS WEEK,
+        DATE_TRUNC('week', ${prodDate("MAX(PO_FG_DONE_DATE)")}) AS WEEK,
         DATEDIFF('minute', ${startSql}, ${NDC_RECEIVED_AT_SQL}) / 1440.0 AS gross,
-        SUM(CASE WHEN ACTIVITY_TYPE = 'ACTUAL' AND LINE_CATEGORY IS NOT NULL THEN NET_LEADTIME END) / 1440.0 AS nett
+        MAX(n.nett_minutes) / 1440.0 AS nett
       FROM ${LT_TABLE}
+      ${ltNettJoin(datePred, filters)}
       WHERE ${datePred}
         ${ltWhere(filters)}
       GROUP BY PROCESS_ORDER_FG
     ) sub
     GROUP BY WEEK
     ORDER BY WEEK
-  `, [...dateBinds, ...ltBinds(filters)]);
+  `, Array(3).fill([...dateBinds, ...ltBinds(filters)]).flat());
 }
 
 /**
  * Time per activity per PO (Group Process and Process sunburst). Values are summed over POs ÷ all POs, so they add up.
- * Gross = span of the activity (first start → last stop) per PO; Nett = SUM(NET_LEADTIME).
+ * Gross / Nett = the ltSplitSql split (nett: first Weighing → Receive NDC minus WIP).
  */
-export async function getLeadTimeProcessBreakdown(filters: QueryFilters) {
+export async function getLeadTimeProcessBreakdown(filters: QueryFilters, scope: "created" | "released" = "created") {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
+  const startSql = scope === "released" ? PO_RELEASED_AT_SQL : PO_CREATED_AT_SQL;
+  const binds = [...dateBinds, ...ltBinds(filters)];
+  // ltSplitSql: gross ÷ POs with a gross value, nett ÷ POs with a nett value, so the activities add up to the
+  // Lead Time card's gross / nett average.
   return executeQuery<{ STAGE: string; ACTIVITY: string; SEQ: number | null; GROSS_DAYS: number; NETT_DAYS: number }>(`
-    WITH lt_rows AS (
-      SELECT PROCESS_ORDER_FG, POSITION, ACTIVITY, ACTIVITY_SEQUENCE, ACTIVITY_START, ACTIVITY_STOP, NET_LEADTIME
-      FROM ${LT_TABLE}
+    WITH split AS (${ltSplitSql(`
+      SELECT * FROM ${LT_TABLE}
       WHERE ${datePred}
-        ${ltWhere(filters)}
+        ${ltWhere(filters)}`, startSql)}
     ),
-    n AS (SELECT COUNT(DISTINCT PROCESS_ORDER_FG) AS N FROM lt_rows),
-    act AS (
-      SELECT PROCESS_ORDER_FG, POSITION, ACTIVITY, MIN(ACTIVITY_SEQUENCE) AS SEQ,
-        DATEDIFF('minute', MIN(ACTIVITY_START), MAX(ACTIVITY_STOP)) AS span_min,
-        SUM(NET_LEADTIME) AS net_min
-      FROM lt_rows
-      WHERE POSITION IS NOT NULL
-      GROUP BY PROCESS_ORDER_FG, POSITION, ACTIVITY
-    )
-    SELECT a.POSITION AS STAGE, a.ACTIVITY AS ACTIVITY, MIN(a.SEQ) AS SEQ,
-      SUM(GREATEST(COALESCE(a.span_min, 0), 0)) / 1440.0 / NULLIF(MAX(n.N), 0) AS GROSS_DAYS,
-      SUM(COALESCE(a.net_min, 0)) / 1440.0 / NULLIF(MAX(n.N), 0) AS NETT_DAYS
-    FROM act a CROSS JOIN n
-    GROUP BY a.POSITION, a.ACTIVITY
-  `, [...dateBinds, ...ltBinds(filters)]);
+    po AS (
+      SELECT PROCESS_ORDER_FG, SUM(GROSS_MIN) AS g, SUM(NETT_MIN) AS n
+      FROM split
+      GROUP BY PROCESS_ORDER_FG
+    ),
+    cnt AS (SELECT COUNT(g) AS GN, COUNT(n) AS NN FROM po)
+    SELECT s.POSITION AS STAGE, s.ACTIVITY AS ACTIVITY, MIN(s.ACTIVITY_SEQUENCE) AS SEQ,
+      COALESCE(SUM(s.GROSS_MIN), 0) / 1440.0 / NULLIF(MAX(c.GN), 0) AS GROSS_DAYS,
+      COALESCE(SUM(s.NETT_MIN), 0) / 1440.0 / NULLIF(MAX(c.NN), 0) AS NETT_DAYS
+    FROM split s CROSS JOIN cnt c
+    WHERE s.POSITION IS NOT NULL
+    GROUP BY s.POSITION, s.ACTIVITY
+  `, [...binds, ...binds]);
 }
 
 /** Dropdown values for the Lead Time page filters, for the current period and plant (other filters ignored). */

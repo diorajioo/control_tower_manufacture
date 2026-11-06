@@ -168,17 +168,6 @@ function loadThresholds(): ThresholdSettings {
   } catch { return DEFAULT_THRESHOLDS; }
 }
 
-function loadAdmins(currentEmail: string): string[] {
-  try {
-    const raw = localStorage.getItem("ct-admins");
-    const list = raw ? (JSON.parse(raw) as string[]) : [];
-    if (Array.isArray(list) && list.length > 0) return list;
-  } catch { /* ignore */ }
-  const initial = [currentEmail];
-  localStorage.setItem("ct-admins", JSON.stringify(initial));
-  return initial;
-}
-
 function loadDisplay(): DisplaySettings {
   try {
     const raw = localStorage.getItem("ct-display-settings");
@@ -237,7 +226,6 @@ function SettingsShell() {
   const [thresholds, setThresholds] = useState<ThresholdSettings>(DEFAULT_THRESHOLDS);
   const [display, setDisplay] = useState<DisplaySettings>(DEFAULT_DISPLAY);
   const [jabatan, setJabatan] = useState("");
-  const [admins, setAdmins] = useState<string[]>([]);
 
   useEffect(() => {
     setNotif(loadNotif());
@@ -260,17 +248,7 @@ function SettingsShell() {
       .catch(() => setTeamsNotif(loadTeamsNotif()));
   }, []);
 
-  useEffect(() => {
-    const email = session?.user?.email;
-    if (!email) return;
-    setAdmins(loadAdmins(email));
-  }, [session?.user?.email]);
-
-  const isAdmin = !!session?.user?.email && admins.includes(session.user.email);
-  const saveAdmins = (list: string[]) => {
-    setAdmins(list);
-    localStorage.setItem("ct-admins", JSON.stringify(list));
-  };
+  const isAdmin = !!((session?.user ?? null) as ({ isAdmin?: boolean } & object) | null)?.isAdmin;
 
   const go = (s: SectionId) =>
     router.push(`/dashboard/settings?s=${s}`, { scroll: false });
@@ -353,11 +331,7 @@ function SettingsShell() {
           )}
           {active === "integrasi" && <IntegrasiSection />}
           {active === "admin" && isAdmin && (
-            <AdminSection
-              admins={admins}
-              currentEmail={session?.user?.email ?? ""}
-              onSave={saveAdmins}
-            />
+            <AdminSection currentEmail={session?.user?.email ?? ""} />
           )}
       </div>
     </div>
@@ -613,6 +587,13 @@ function TampilanSection({
     <div className="space-y-5">
       <SectionTitle title="Display" description="Display preferences and default filters" />
 
+      <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3">
+        <AlertCircle size={14} className="text-amber-500 shrink-0 mt-0.5" />
+        <p className="text-xs text-amber-700 leading-relaxed">
+          These preferences are saved but not yet applied to the dashboard. Full support is planned.
+        </p>
+      </div>
+
       <Card title="Timezone">
         <div className="grid grid-cols-3 gap-2">
           {(["WIB", "WITA", "WIT"] as const).map((tz) => (
@@ -732,104 +713,228 @@ function AdminOnly({ title }: { title: string }) {
 }
 
 // ── AdminSection ──────────────────────────────────────────────────────────────
+// Dashboard access + admins (lib/access.ts, /api/settings/access). Every change saves at once; a failed save
+// puts the last saved state back and says so.
 
-function AdminSection({
-  admins,
-  currentEmail,
-  onSave,
-}: {
-  admins: string[];
-  currentEmail: string;
-  onSave: (list: string[]) => void;
-}) {
-  const [emailInput, setEmailInput] = useState("");
-  const [emailError, setEmailError] = useState("");
+interface AccessEntryView { email: string; addedBy: string; addedAt: number }
+interface AccessView {
+  mode: "everyone" | "list";
+  users: AccessEntryView[];
+  admins: AccessEntryView[];
+  envAdmins: string[];
+  persistent: boolean;
+}
 
-  const add = () => {
-    const t = emailInput.trim().toLowerCase();
-    if (!t) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) {
-      setEmailError("Invalid email format");
-      return;
+const ACCESS_MODES: { key: AccessView["mode"]; label: string }[] = [
+  { key: "everyone", label: "Everyone at Paracorp" },
+  { key: "list",     label: "Only people on the list" },
+];
+
+/** "name", "name@x.com", several separated by comma / space / new line → lower-case emails (bare names get @TEAMS_DOMAIN). */
+function parseEmails(text: string): { emails: string[]; invalid: string[] } {
+  const emails: string[] = [], invalid: string[] = [];
+  for (const raw of text.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean)) {
+    const e = raw.includes("@") ? raw : `${raw}@${TEAMS_DOMAIN}`;
+    (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? emails : invalid).push(e);
+  }
+  return { emails, invalid };
+}
+
+function AdminSection({ currentEmail }: { currentEmail: string }) {
+  const me = currentEmail.toLowerCase();
+  const [data, setData] = useState<AccessView | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "saving" | "error">("loading");
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    fetch(withBase("/api/settings/access"))
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((d: AccessView) => { setData(d); setState("ready"); })
+      .catch(() => { setState("error"); setMsg("Could not load the access list. Reload the page to try again."); });
+  }, []);
+
+  const save = async (next: Pick<AccessView, "mode" | "users" | "admins">) => {
+    if (!data) return;
+    const prev = data;
+    setData({ ...data, ...next });
+    setState("saving"); setMsg("");
+    try {
+      const r = await fetch(withBase("/api/settings/access"), {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: next.mode, users: next.users.map((u) => u.email), admins: next.admins.map((a) => a.email) }),
+      });
+      if (!r.ok) {
+        const body = await r.json().catch(() => null) as { error?: string } | null;
+        throw new Error(
+          r.status === 401 ? "Your sign-in has expired. Sign in again, then make your change."
+          : r.status === 403 ? "Only dashboard admins can change who has access."
+          : r.status === 429 ? "Too many changes in a short time. Wait a minute and try again."
+          : body?.error ?? "The change could not be stored right now. Wait a minute and try again.",
+        );
+      }
+      setData(await r.json()); setState("ready");
+    } catch (err) {
+      setData(prev); setState("error");
+      // fetch itself failed (offline, VPN) → TypeError, not one of the messages above
+      setMsg(`Not saved. ${err instanceof Error && !(err instanceof TypeError) ? err.message : "Check your internet connection and try again."}`);
     }
-    if (admins.includes(t)) {
-      setEmailError("This email is already an admin");
-      return;
-    }
-    onSave([...admins, t]);
-    setEmailInput("");
-    setEmailError("");
   };
 
-  const remove = (email: string) => {
-    if (admins.length <= 1) return;
-    onSave(admins.filter((e) => e !== email));
-  };
+  if (state === "loading" || !data) {
+    return (
+      <div className="space-y-5">
+        <SectionTitle title="Admin" description="Who can open this dashboard and who can change its settings" />
+        {state === "error"
+          ? <p className="text-sm text-red-500">{msg}</p>
+          : <div className="h-48 rounded-xl bg-white border border-slate-200 animate-pulse" />}
+      </div>
+    );
+  }
+
+  const entry = (email: string): AccessEntryView => ({ email, addedBy: me, addedAt: Date.now() });
+  const addUsers = (emails: string[]) =>
+    save({ ...data, users: [...data.users, ...emails.filter((e) => !data.users.some((u) => u.email === e)).map(entry)] });
+  const addAdmins = (emails: string[]) =>
+    save({ ...data, admins: [...data.admins, ...emails.filter((e) => !data.admins.some((a) => a.email === e) && !data.envAdmins.includes(e)).map(entry)] });
+  const noAdmin = data.envAdmins.length === 0 && data.admins.length === 0;
 
   return (
     <div className="space-y-5">
-      <SectionTitle title="Admin" description="Manage who has admin access" />
+      <SectionTitle title="Admin" description="Who can open this dashboard and who can change its settings" />
 
-      <Card title="Admin List">
-        <div className="space-y-3">
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                type="email"
-                placeholder="name@paracorpgroup.com"
-                value={emailInput}
-                onChange={(e) => { setEmailInput(e.target.value); setEmailError(""); }}
-                onKeyDown={(e) => e.key === "Enter" && add()}
-                className="w-full pl-8 pr-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent"
-              />
-            </div>
-            <button
-              onClick={add}
-              className="flex items-center gap-1.5 px-3 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
-            >
-              <Plus size={14} />
-              Add
-            </button>
+      {!data.persistent && (
+        <div className="flex items-start gap-2.5 rounded-xl px-4 py-3 border border-[#F5E3A3] bg-[#FFFBE4]">
+          <AlertCircle size={14} className="text-[#342900] shrink-0 mt-0.5" />
+          <p className="text-xs text-[#342900] leading-relaxed">
+            Changes are not stored on this deployment yet. Connect a Vercel Blob store to the project (adds BLOB_STORE_ID), redeploy, then save again.
+          </p>
+        </div>
+      )}
+
+      <Card title="Dashboard access" description="Everyone signs in with their Microsoft work account">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <SegmentedToggle<AccessView["mode"]> ariaLabel="Who can open the dashboard" options={ACCESS_MODES}
+              value={data.mode} onChange={(mode) => save({ ...data, mode })} />
+            <SaveState state={state} />
           </div>
-          {emailError && <p className="text-xs text-red-500">{emailError}</p>}
-
-          <ul className="space-y-2 mt-1">
-            {admins.map((email) => (
-              <li key={email} className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-2.5">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-full bg-brand-100 flex items-center justify-center shrink-0">
-                    <span className="text-xs font-bold text-brand-600">{email[0].toUpperCase()}</span>
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-gray-700">{email}</p>
-                    {email === currentEmail && (
-                      <p className="text-xs text-brand-500 leading-none mt-0.5">You</p>
-                    )}
-                  </div>
-                </div>
-                {email !== currentEmail && (
-                  <button
-                    onClick={() => remove(email)}
-                    disabled={admins.length <= 1}
-                    className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-30"
-                    aria-label={`Remove admin ${email}`}
-                  >
-                    <X size={13} />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
+          <p className="text-xs text-slate-500 leading-relaxed">
+            {data.mode === "everyone"
+              ? "Anyone with a Paracorp Microsoft account can open the dashboard. The list below is kept for when you switch to Only people on the list."
+              : "Only admins and the people below can open the dashboard. Anyone else sees “no access” when they sign in, and people you remove are signed out within a minute."}
+          </p>
+          {data.mode === "list" && data.users.length === 0 && (
+            <p className="text-xs text-[#342900] bg-[#FFFBE4] rounded-md px-2.5 py-1.5">Only admins can open the dashboard until you add people.</p>
+          )}
+          <EmailAdder label="Add people" onAdd={addUsers} />
+          {state === "error" && <p className="text-xs text-red-500">{msg}</p>}
+          <AccessList
+            rows={data.users.map((u) => ({ ...u, removable: true }))}
+            empty="No one on the list yet."
+            onRemove={(email) => save({ ...data, users: data.users.filter((u) => u.email !== email) })}
+          />
         </div>
       </Card>
 
-      <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3">
-        <AlertCircle size={14} className="text-amber-500 shrink-0 mt-0.5" />
-        <p className="text-xs text-amber-700 leading-relaxed">
-          Admin data is stored locally on this device. Changes only apply to this browser and device.
-        </p>
+      <Card title="Admins" description="Admins open every setting, manage Teams notifications and edit this page. They always have access.">
+        <div className="space-y-4">
+          {noAdmin && (
+            <p className="text-xs text-[#342900] bg-[#FFFBE4] rounded-md px-2.5 py-1.5">
+              No admin is set, so everyone who signs in is admin. Add one to limit the settings to admins — you stay admin too.
+            </p>
+          )}
+          <EmailAdder label="Add admins" onAdd={addAdmins} />
+          <AccessList
+            rows={[
+              ...data.envAdmins.map((email) => ({ email, addedBy: "", addedAt: 0, removable: false, note: "Server config (ADMIN_EMAILS)" })),
+              ...data.admins.map((a) => a.email === me
+                ? { ...a, removable: false, note: "You — another admin can remove you" }
+                : { ...a, removable: true }),
+            ]}
+            empty="No admins yet."
+            onRemove={(email) => save({ ...data, admins: data.admins.filter((a) => a.email !== email) })}
+          />
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function SaveState({ state }: { state: "loading" | "ready" | "saving" | "error" }) {
+  if (state === "saving") return <span className="flex items-center gap-1 text-xs text-slate-400"><Loader2 size={12} className="animate-spin" />Saving…</span>;
+  return null;
+}
+
+function EmailAdder({ label, onAdd }: { label: string; onAdd: (emails: string[]) => void }) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const add = () => {
+    const { emails, invalid } = parseEmails(text);
+    if (invalid.length) { setError(`This doesn't look like an email address: ${invalid.join(", ")}. Use a username or name@${TEAMS_DOMAIN}.`); return; }
+    if (!emails.length) return;
+    onAdd(emails); setText(""); setError("");
+  };
+  return (
+    <div className="space-y-1.5">
+      <div className="flex gap-2">
+        <input
+          type="text"
+          aria-label={label}
+          placeholder={`username or name@${TEAMS_DOMAIN} — several: separate with commas`}
+          autoCapitalize="none"
+          spellCheck={false}
+          value={text}
+          onChange={(e) => { setText(e.target.value); setError(""); }}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+          className="flex-1 min-w-0 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent"
+        />
+        <button onClick={add}
+          className="flex items-center gap-1.5 px-3 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2">
+          <Plus size={14} />
+          Add
+        </button>
       </div>
+      {error && <p className="text-xs text-red-500">{error}</p>}
+    </div>
+  );
+}
+
+function AccessList({ rows, empty, onRemove }: {
+  rows: (AccessEntryView & { removable: boolean; note?: string })[];
+  empty: string;
+  onRemove: (email: string) => void;
+}) {
+  const [q, setQ] = useState("");
+  const shown = q ? rows.filter((r) => r.email.includes(q.trim().toLowerCase())) : rows;
+  if (rows.length === 0) return <p className="text-xs text-slate-400">{empty}</p>;
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs font-semibold text-slate-500">{rows.length} {rows.length === 1 ? "person" : "people"}</span>
+        {rows.length > 8 && (
+          <input type="search" aria-label="Search the list" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)}
+            className="w-48 px-2.5 py-1 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-400" />
+        )}
+      </div>
+      <ul className="divide-y divide-slate-100 border border-slate-100 rounded-lg max-h-80 overflow-y-auto">
+        {shown.map((r) => (
+          <li key={r.email} className="flex items-center gap-3 px-3 py-2">
+            <div className="flex-1 min-w-0">
+              <p className="text-sm text-gray-800 truncate">{r.email}</p>
+              <p className="text-[11px] text-slate-400 truncate">
+                {r.note ?? (r.addedAt ? `Added by ${r.addedBy || "—"} · ${fmtWib(r.addedAt)}` : "")}
+              </p>
+            </div>
+            {r.removable && (
+              <button onClick={() => onRemove(r.email)} aria-label={`Remove ${r.email}`} title="Remove"
+                className="p-1 rounded text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
+                <X size={13} />
+              </button>
+            )}
+          </li>
+        ))}
+        {shown.length === 0 && <li className="px-3 py-2 text-xs text-slate-400">No match for “{q}”.</li>}
+      </ul>
     </div>
   );
 }
@@ -1553,7 +1658,7 @@ function ThresholdSection({
       <div className="flex items-start justify-between mb-6">
         <SectionTitle
           title="Alert & Threshold"
-          description="Thresholds that trigger alerts on the dashboard and in email notifications"
+          description="Alert threshold configuration"
         />
         <button
           onClick={() => setThresholds(DEFAULT_THRESHOLDS)}
@@ -1562,6 +1667,13 @@ function ThresholdSection({
           <RotateCcw size={11} />
           Reset all
         </button>
+      </div>
+
+      <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3">
+        <AlertCircle size={14} className="text-amber-500 shrink-0 mt-0.5" />
+        <p className="text-xs text-amber-700 leading-relaxed">
+          These thresholds are saved but not yet applied to dashboard alerts. Alert thresholds are currently fixed. Full support is planned.
+        </p>
       </div>
 
       <div className="space-y-4">
@@ -1698,38 +1810,106 @@ function ThreshRow({
 
 // ── Integrasi ─────────────────────────────────────────────────────────────────
 
+interface DataSourceStatus {
+  active: "clickhouse" | "snowflake";
+  clickhouse: { configured: boolean; connected: boolean; url: string | null; db: string | null };
+  snowflake: { connected: boolean; account: string | null; database: string | null; schema: string | null; warehouse: string | null };
+}
+
+function ConnectedPill({ connected, active }: { connected: boolean; active: boolean }) {
+  if (active) {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#EEF4FB] text-[#1E4076] rounded-full text-xs font-semibold border border-[#C3CEE3]">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#1E4076] animate-pulse" />
+        Active
+      </span>
+    );
+  }
+  if (connected) {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-green-50 text-green-700 rounded-full text-xs font-medium border border-green-100">
+        <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
+        Standby
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-100 text-gray-500 rounded-full text-xs font-medium">
+      <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
+      Not connected
+    </span>
+  );
+}
+
+function DataSourceRows({ rows }: { rows: { label: string; value: string | null }[] }) {
+  return (
+    <div className="space-y-0 mt-4">
+      {rows.filter((r) => r.value).map(({ label, value }) => (
+        <div key={label} className="flex items-center justify-between py-2.5 border-b border-gray-50 last:border-0">
+          <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{label}</span>
+          <span className="text-sm text-gray-700 font-mono">{value}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function IntegrasiSection() {
+  const [status, setStatus] = useState<DataSourceStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch(withBase("/api/settings/data-source"))
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => { setStatus(d); setLoading(false); })
+      .catch(() => setLoading(false));
+  }, []);
+
   return (
     <div className="space-y-5">
-      <SectionTitle title="Integrations" description="Connection status for external data sources" />
+      <SectionTitle title="Integrations" description="Connection status for data sources" />
 
-      <Card title="Snowflake Data Warehouse">
-        <div className="mb-4">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-green-100 text-green-700 rounded-full text-xs font-medium">
-            <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-            Connected
-          </span>
-        </div>
-        <div className="space-y-0">
-          {[
-            { label: "Account",   value: "yb58945.ap-southeast-3.aws" },
-            { label: "Region",    value: "AP Southeast 3 (Jakarta)"    },
-            { label: "Database",  value: "MIGRATION"                   },
-            { label: "Schema",    value: "CONTROL_TOWER"               },
-            { label: "Warehouse", value: "COMPUTE_WH"                  },
-          ].map(({ label, value }) => (
-            <div
-              key={label}
-              className="flex items-center justify-between py-2.5 border-b border-gray-50 last:border-0"
-            >
-              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                {label}
-              </span>
-              <span className="text-sm text-gray-700 font-mono">{value}</span>
+      {loading && <p className="text-sm text-gray-400">Checking connections…</p>}
+
+      {!loading && status && (
+        <>
+          <Card title="ClickHouse">
+            <div className="flex items-center justify-between">
+              <ConnectedPill
+                connected={status.clickhouse.connected}
+                active={status.active === "clickhouse"}
+              />
+              {status.active === "clickhouse" && (
+                <span className="text-[11px] text-slate-400">Queries routed here</span>
+              )}
             </div>
-          ))}
-        </div>
-      </Card>
+            {status.clickhouse.configured && (
+              <DataSourceRows rows={[
+                { label: "Host",     value: status.clickhouse.url },
+                { label: "Database", value: status.clickhouse.db  },
+              ]} />
+            )}
+          </Card>
+
+          <Card title="Snowflake Data Warehouse">
+            <div className="flex items-center justify-between">
+              <ConnectedPill
+                connected={status.snowflake.connected}
+                active={status.active === "snowflake"}
+              />
+              {status.active === "snowflake" && (
+                <span className="text-[11px] text-slate-400">Queries routed here</span>
+              )}
+            </div>
+            <DataSourceRows rows={[
+              { label: "Account",   value: status.snowflake.account   },
+              { label: "Database",  value: status.snowflake.database  },
+              { label: "Schema",    value: status.snowflake.schema    },
+              { label: "Warehouse", value: status.snowflake.warehouse },
+            ]} />
+          </Card>
+        </>
+      )}
     </div>
   );
 }
