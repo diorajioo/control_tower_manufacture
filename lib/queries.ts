@@ -1027,14 +1027,20 @@ export async function getOutputKPI(filters: QueryFilters) {
   };
 }
 
-// E2E Productivity → CT_MANUF_E2E.E2E_PRODUCTIVITY averaged per period
+// E2E Productivity: AVG(QTY_KEMAS / (upstream_mh + downstream_mh)) per row.
+// CT_MANUF_E2E already has all columns; UNBOXING excluded in upstream/downstream by the table definition.
 export async function getE2EProductivity(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("KEMAS_COMPLETED_AT", filters.period, filters.startDate, filters.endDate);
   const rows = await executeQuery<{ AVG_E2E_PROD: number }>(`
-    SELECT AVG(E2E_PRODUCTIVITY) AS AVG_E2E_PROD
+    SELECT AVG(
+      QTY_KEMAS / NULLIF(
+        (UPSTREAM_LEADTIME_IN_HOUR * UPSTREAM_OPERATOR) + (DOWNSTREAM_LEADTIME_IN_HOUR * DOWNSTREAM_OPERATOR), 0
+      )
+    ) AS AVG_E2E_PROD
     FROM MIGRATION.CONTROL_TOWER.CT_MANUF_E2E
-    WHERE ${datePred}
-    ${plantWhere(filters.plant)}
+    WHERE ${datePred} ${plantWhere(filters.plant)}
+      AND QTY_KEMAS > 0
+      AND (UPSTREAM_LEADTIME_IN_HOUR * UPSTREAM_OPERATOR) + (DOWNSTREAM_LEADTIME_IN_HOUR * DOWNSTREAM_OPERATOR) > 0
   `, [...dateBinds, ...plantBinds(filters.plant)]);
   return { avgE2EProd: Number((rows[0]?.AVG_E2E_PROD ?? 0).toFixed(1)) };
 }
@@ -1066,8 +1072,10 @@ export async function getPlantDrivers(filters: QueryFilters) {
   };
 }
 
-// Upstream Productivity → CT_MANUF_OLAH
-// Tableau LOD: {FIXED [Process Order Sfg]: MAX(Release_Bulk_per_SFG) / (SUM(Leadtime_per_ActivityID)/60) / SUM(Operator_per_Position)}
+// Upstream Productivity → CT_MANUF_OLAH (kg/mh, sub-stat on the Productivity card).
+// Rows repeat per operator; dedup via three CTEs: activity → position → SFG.
+// Only rows where RELEASE_BULK IS NOT NULL carry qty/lt/ops data (CASE WHEN guards).
+// Period value = AVG(bulk / (total_lt_min/60) / total_ops) per SFG.
 export async function getUpstreamProductivity(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("OLAH_COMPLETED_AT", filters.period, filters.startDate, filters.endDate);
   const rows = await executeQuery<{ AVG_UPSTREAM_PROD: number }>(`
@@ -1075,7 +1083,6 @@ export async function getUpstreamProductivity(filters: QueryFilters) {
       SELECT
         PROCESS_ORDER_SFG,
         POSITION,
-        ACTIVITY,
         ACTIVITY_ID,
         MAX(CASE WHEN RELEASE_BULK IS NOT NULL THEN RELEASE_BULK END)       AS release_bulk_sfg,
         MAX(CASE WHEN RELEASE_BULK IS NOT NULL THEN LEADTIME_IN_MINUTE END) AS leadtime_per_act,
@@ -1088,9 +1095,9 @@ export async function getUpstreamProductivity(filters: QueryFilters) {
     position_lvl AS (
       SELECT
         PROCESS_ORDER_SFG,
-        MAX(release_bulk_sfg)      AS release_bulk_sfg,
-        SUM(leadtime_per_act)      AS leadtime_sum,
-        SUM(operator_per_act)      AS operator_per_position
+        MAX(release_bulk_sfg)  AS release_bulk_sfg,
+        SUM(leadtime_per_act)  AS leadtime_sum,
+        SUM(operator_per_act)  AS operator_per_position
       FROM activity_lvl
       GROUP BY PROCESS_ORDER_SFG, POSITION
     ),
@@ -1103,46 +1110,46 @@ export async function getUpstreamProductivity(filters: QueryFilters) {
       FROM position_lvl
       GROUP BY PROCESS_ORDER_SFG
     )
-    SELECT
-      AVG(
-        CASE WHEN total_leadtime_min > 0 AND total_operators > 0
+    SELECT AVG(
+      CASE WHEN total_leadtime_min > 0 AND total_operators > 0
         THEN max_release_bulk / (total_leadtime_min / 60.0) / total_operators
-        END
-      ) AS AVG_UPSTREAM_PROD
+      END
+    ) AS AVG_UPSTREAM_PROD
     FROM sfg_lvl
     WHERE max_release_bulk > 0
   `, [...dateBinds, ...plantBinds(filters.plant)]);
   return { avgUpstreamProd: Number((rows[0]?.AVG_UPSTREAM_PROD ?? 0).toFixed(1)) };
 }
 
-// Downstream Productivity → CT_MANUF_KEMAS: QTY_FG_GOOD / (LEADTIME_IN_MINUTE/60) / OPERATOR_COUNT
-// Matches Tableau LOD: {FIXED [PROCESS_ORDER_FG]: SUM/SUM/MAX}
+// Downstream Productivity → CT_MANUF_KEMAS, aligned with getStageProductivity("filpac"):
+// dedup per ACTIVITY_ID (MAX qty, MAX(LT)/60×MAX(OPS) = manhours), then Σ/Σ per PO, then AVG at period.
 export async function getDownstreamProductivity(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("KEMAS_COMPLETED_AT", filters.period, filters.startDate, filters.endDate);
   const rows = await executeQuery<{ AVG_DOWNSTREAM_PROD: number }>(`
     SELECT AVG(PO_PROD) AS AVG_DOWNSTREAM_PROD
     FROM (
-      SELECT
-        PROCESS_ORDER_FG,
-        SUM(QTY_FG_GOOD)
-          / NULLIF(SUM(LEADTIME_IN_MINUTE) / 60.0, 0)
-          / NULLIF(MAX(OPERATOR_COUNT), 0) AS PO_PROD
-      FROM MIGRATION.CONTROL_TOWER.CT_MANUF_KEMAS
-      WHERE ${datePred}
-        AND LEADTIME_IN_MINUTE > 0 AND OPERATOR_COUNT > 0
-      ${plantWhere(filters.plant)}
+      SELECT PROCESS_ORDER_FG,
+        SUM(QTY) / NULLIF(SUM(MH), 0) AS PO_PROD
+      FROM (
+        SELECT PROCESS_ORDER_FG, ACTIVITY_ID,
+          MAX(QTY_FG_GOOD) AS QTY,
+          MAX(LEADTIME_IN_MINUTE) / 60.0 * MAX(OPERATOR_COUNT) AS MH
+        FROM MIGRATION.CONTROL_TOWER.CT_MANUF_KEMAS
+        WHERE ${datePred}
+          AND LEADTIME_IN_MINUTE > 0 AND OPERATOR_COUNT > 0
+        ${plantWhere(filters.plant)}
+        GROUP BY PROCESS_ORDER_FG, ACTIVITY_ID
+      ) act
+      WHERE QTY > 0 AND MH > 0
       GROUP BY PROCESS_ORDER_FG
-    ) sub
+    ) po
   `, [...dateBinds, ...plantBinds(filters.plant)]);
   return { avgDownstreamProd: Number((rows[0]?.AVG_DOWNSTREAM_PROD ?? 0).toFixed(1)) };
 }
 
-// Stage productivity → Overview Productivity card toggle (E2E · Mixing · Filpac).
-// Mixing: CT_MANUF_OLAH, ACTIVITY = 'MIXING'. kg per manhour = Σ RELEASE_BULK / Σ MANHOUR.
-//   RELEASE_BULK repeats on every row of an SFG → taken once per PROCESS_ORDER_SFG; MANHOUR is per operator row → summed.
-// Filpac: CT_MANUF_KEMAS, ACTIVITY = 'FILPAC'. pcs per manhour = Σ QTY_FG_GOOD / Σ (LEADTIME_IN_MINUTE/60 × OPERATOR_COUNT).
-//   KEMAS has one row per operator (same qty on each) → taken once per ACTIVITY_ID.
-// grain = 'week' adds a WEEK column for the sparkline; otherwise one row for the period.
+// Stage productivity → Overview Productivity card toggle (Mixing kg/mh · Filpac pcs/mh).
+// Both tables repeat per operator; dedup: Mixing per SFG (SUM(MANHOUR)), Filpac per ACTIVITY_ID (MAX(LT)/60×MAX(OPS)).
+// Period aggregate = Σ qty / Σ mh (volume-weighted). grain='week' adds WEEK for sparklines.
 export type StageProductivity = "mixing" | "filpac";
 export async function getStageProductivity(filters: QueryFilters, stage: StageProductivity, grain?: "week") {
   const dateCol = stage === "mixing" ? "OLAH_COMPLETED_AT" : "KEMAS_COMPLETED_AT";
@@ -1228,18 +1235,21 @@ export async function getOEEWeekly(filters: QueryFilters) {
   `, [...dateBinds, ...plantBinds(filters.plant)]);
 }
 
-// E2E Productivity weekly series → used for sparklines in dashboard cards
+// E2E Productivity weekly series → sparkline on dashboard card. Same formula as getE2EProductivity.
 export async function getE2EWeekly(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("KEMAS_COMPLETED_AT", filters.period, filters.startDate, filters.endDate);
   return executeQuery<{ WEEK: string; AVG_PROD: number }>(`
-    SELECT
-      DATE_TRUNC('week', ${prodDate("KEMAS_COMPLETED_AT")}) AS WEEK,
-      AVG(E2E_PRODUCTIVITY) AS AVG_PROD
+    SELECT DATE_TRUNC('week', ${prodDate("KEMAS_COMPLETED_AT")}) AS WEEK,
+      AVG(
+        QTY_KEMAS / NULLIF(
+          (UPSTREAM_LEADTIME_IN_HOUR * UPSTREAM_OPERATOR) + (DOWNSTREAM_LEADTIME_IN_HOUR * DOWNSTREAM_OPERATOR), 0
+        )
+      ) AS AVG_PROD
     FROM MIGRATION.CONTROL_TOWER.CT_MANUF_E2E
-    WHERE ${datePred}
-    ${plantWhere(filters.plant)}
-    GROUP BY 1
-    ORDER BY 1
+    WHERE ${datePred} ${plantWhere(filters.plant)}
+      AND QTY_KEMAS > 0
+      AND (UPSTREAM_LEADTIME_IN_HOUR * UPSTREAM_OPERATOR) + (DOWNSTREAM_LEADTIME_IN_HOUR * DOWNSTREAM_OPERATOR) > 0
+    GROUP BY 1 ORDER BY 1
   `, [...dateBinds, ...plantBinds(filters.plant)]);
 }
 
@@ -1451,21 +1461,19 @@ export async function getTrendKPIByPlant(
     }
 
     case "e2e":
-      // {FIXED [Process Order Fg]: AVG([E2E Productivity])} → AVG per week per plant
       return executeQuery<{ WEEK: string; PLANT: string; KPI_VALUE: number }>(`
-        SELECT WEEK, PLANT, AVG(po_prod) AS KPI_VALUE
-        FROM (
-          SELECT
-            PROCESS_ORDER_FG,
-            DATE_TRUNC('${unit}', ${prodDate("KEMAS_COMPLETED_AT")}) AS WEEK,
-            PLANT,
-            AVG(E2E_PRODUCTIVITY) AS po_prod
-          FROM MIGRATION.CONTROL_TOWER.CT_MANUF_E2E
-          WHERE ${prodDate("KEMAS_COMPLETED_AT")} BETWEEN ${dateRange}
-            ${pf}
-          GROUP BY PROCESS_ORDER_FG, WEEK, PLANT
-        ) sub
-        GROUP BY WEEK, PLANT
+        SELECT DATE_TRUNC('${unit}', ${prodDate("KEMAS_COMPLETED_AT")}) AS WEEK,
+          CASE WHEN COALESCE(PLANT, '') = '' THEN 'All plants' ELSE PLANT END AS PLANT,
+          AVG(
+            QTY_KEMAS / NULLIF(
+              (UPSTREAM_LEADTIME_IN_HOUR * UPSTREAM_OPERATOR) + (DOWNSTREAM_LEADTIME_IN_HOUR * DOWNSTREAM_OPERATOR), 0
+            )
+          ) AS KPI_VALUE
+        FROM MIGRATION.CONTROL_TOWER.CT_MANUF_E2E
+        WHERE ${prodDate("KEMAS_COMPLETED_AT")} BETWEEN ${dateRange} ${pf}
+          AND QTY_KEMAS > 0
+          AND (UPSTREAM_LEADTIME_IN_HOUR * UPSTREAM_OPERATOR) + (DOWNSTREAM_LEADTIME_IN_HOUR * DOWNSTREAM_OPERATOR) > 0
+        GROUP BY GROUPING SETS ((WEEK, PLANT), (WEEK))
         ORDER BY WEEK
       `, [startDate, endDate, ...plantBinds(plant)]);
 
@@ -1505,13 +1513,20 @@ export async function getTrendKPIByPlant(
       `, [startDate, endDate, ...plantBinds(plant)]);
 
     case "productivity":
-      // E2E productivity — same source and rule as the Overview card (getE2EProductivity): AVG(E2E_PRODUCTIVITY)
+      // E2E productivity — same formula as getE2EProductivity: AVG per row.
       return executeQuery<{ WEEK: string; PLANT: string; KPI_VALUE: number }>(`
-        SELECT DATE_TRUNC('${unit}', ${prodDate("KEMAS_COMPLETED_AT")}) AS WEEK, CASE WHEN COALESCE(PLANT, '') = '' THEN 'All plants' ELSE PLANT END AS PLANT,
-          AVG(E2E_PRODUCTIVITY) AS KPI_VALUE
+        SELECT DATE_TRUNC('${unit}', ${prodDate("KEMAS_COMPLETED_AT")}) AS WEEK,
+          CASE WHEN COALESCE(PLANT, '') = '' THEN 'All plants' ELSE PLANT END AS PLANT,
+          AVG(
+            QTY_KEMAS / NULLIF(
+              (UPSTREAM_LEADTIME_IN_HOUR * UPSTREAM_OPERATOR) + (DOWNSTREAM_LEADTIME_IN_HOUR * DOWNSTREAM_OPERATOR), 0
+            )
+          ) AS KPI_VALUE
         FROM MIGRATION.CONTROL_TOWER.CT_MANUF_E2E
         WHERE ${prodDate("KEMAS_COMPLETED_AT")} BETWEEN ${dateRange}
           ${pf}
+          AND QTY_KEMAS > 0
+          AND (UPSTREAM_LEADTIME_IN_HOUR * UPSTREAM_OPERATOR) + (DOWNSTREAM_LEADTIME_IN_HOUR * DOWNSTREAM_OPERATOR) > 0
         GROUP BY GROUPING SETS ((WEEK, PLANT), (WEEK))
         ORDER BY WEEK
       `, [startDate, endDate, ...plantBinds(plant)]);
