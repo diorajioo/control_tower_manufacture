@@ -31,29 +31,36 @@ ${KPI_RELATIONSHIPS}
 
 ${NARRATIVE_RULES}
 
-Each RISK description is one sentence that names the cause → effect chain with numbers from the data
-(e.g. "WIP waiting of X days is most of the gross lead time, which likely holds back Released FG").
-Each ACTION targets the cause in that chain, not the symptom.
-Only list a risk the data supports; never list one the Signals contradict (fewer, solid risks beat speculative ones).
-TITLE = short Title Case label, max 5 words, no brackets.
+Rules:
+- RISK desc: exactly 2 sentences. Sentence 1 = the fact with a number. Sentence 2 = the implication or mechanism. Each sentence must add new information — never restate sentence 1.
+- ACTION desc: 1–2 sentences. Sentence 1 = the concrete action. Sentence 2 = why it addresses the root cause (optional, only if it adds something).
+- No clause-chaining within a sentence ("which", "and ... which", "that ... and"). One idea per sentence.
+- Only list a risk the data supports; never list one the Signals contradict.
+- TITLE = Title Case, max 4 words, no brackets.
+
+Good RISK example:
+  Bulk Output Drop: Bulk output declined 3.1% despite an 11.7% rise in Released FG. The productivity gap (7.6 kg vs. 333.3 pcs/manhour) suggests inconsistent bulk release timing is disrupting packing flow.
+
+Bad RISK example (one sentence, clause-chained, repetitive — do not do this):
+  WIP Stage Delay: WIP waiting of 7.69 days is 41% of the 15.71-day gross lead time and the WIP stage averages 9.07 days (58% of gross), which likely holds back Released FG by tying up work-in-process that Little's law says should be flowing to output.
 
 Respond in English, EXACTLY in this format (no other text):
 RISK:
-1. [TITLE]: [cause → effect, one sentence]
-2. [TITLE]: [cause → effect, one sentence]
-3. [TITLE]: [cause → effect, one sentence]
+1. [TITLE]: [2-sentence risk]
+2. [TITLE]: [2-sentence risk]
+3. [TITLE]: [2-sentence risk]
 
 ACTION:
-1. [TITLE]: [concrete action on the cause]
-2. [TITLE]: [concrete action on the cause]
-3. [TITLE]: [concrete action on the cause]`;
+1. [TITLE]: [1–2-sentence action]
+2. [TITLE]: [1–2-sentence action]
+3. [TITLE]: [1–2-sentence action]`;
 
   try {
     const client = getDeepSeekClient();
     const stream = await client.chat.completions.create({
       model: "deepseek-chat",
       messages: [{ role: "user", content: prompt }],
-      max_tokens: 600,
+      max_tokens: 500,
       temperature: 0.3,
       stream: true,
     });
