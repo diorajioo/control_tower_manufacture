@@ -14,7 +14,13 @@ screen by screen. This page is the same flow, for reading.
 
 - Your dashboard's repository (made from the DAI templates) and Claude Code.
 - The **Maintainer** role in Poros. Not a Maintainer yet? Ask a Poros Admin.
-- Poros staging: <https://poros-staging.paradev.io>
+- Poros comes twice, and the two know nothing of each other: a dashboard is added, and given
+  access, in each one.
+
+  | | Address |
+  |---|---|
+  | Staging | <https://poros-staging.paradev.io> |
+  | Production | <https://poros.pti-cosmetics.com> |
 
 ## The whole flow
 
@@ -23,8 +29,8 @@ screen by screen. This page is the same flow, for reading.
 | 1 | Change the code | Claude, with you | Your repository |
 | 2 | Add the dashboard to Poros as a Draft | You | Poros › Explore |
 | 3 | Give people access | You (as the dashboard's owner) | Poros › Access |
-| 4 | Deploy, then check and go Live | You | Your pipeline, then Poros |
-| 5 | Production | You, after security testing | Same steps on production Poros |
+| 4 | Deploy, then check and go Live | You, with the DAI Platform team for the settings | Your pipeline, then Poros |
+| 5 | Go to production | You, after security testing | Production Poros ("Going to production") |
 
 ### 1. Let Claude change the code
 
@@ -72,7 +78,9 @@ dashboard stay as they are: nothing about roles goes into Poros.
 
 ### 4. Deploy, check and go Live
 
-1. Merge your merge request to `staging` and wait for the deploy.
+1. Check that the DAI Platform team has put the Poros settings in your dashboard's staging
+   ConfigMap ("What to ask the DAI Platform team"). Without them the new version cannot
+   start. Then merge your merge request to `staging` and wait for the deploy.
 2. In Poros, open the dashboard › **Edit dashboard** › **Check again**. Both Poros checks must
    be green.
 3. Tick the five **Developer confirms** boxes that are true. Claude tells you which ones are.
@@ -81,11 +89,24 @@ dashboard stay as they are: nothing about roles goes into Poros.
 Done: people open it at `poros-staging.paradev.io/<path>/`. Anyone without access can ask
 for it from Poros, and you approve on **Access** › **Requests**.
 
-### 5. Production
+## Going to production
 
-The same steps on production Poros, once the dashboard has passed security testing. Claude
-can go through the **Before production** list with you: ask it "is this dashboard ready for
-production behind Poros?".
+Production Poros (<https://poros.pti-cosmetics.com>) is a separate Poros, with its own list of
+dashboards and its own access. Nothing you did on staging carries over. Only this differs:
+
+1. **Ready?** The dashboard works on staging and has passed security testing for this release.
+   Ask Claude "is this dashboard ready for production behind Poros?": it goes through the
+   **Before production** list with you.
+2. **Production settings.** The DAI Platform team puts the production values in your
+   dashboard's production ConfigMap (table below).
+3. **Add it to production Poros.** Steps 2 and 3 again, on <https://poros.pti-cosmetics.com>,
+   with the **production** Service address. Ask Claude: "what do I fill in on production
+   Poros?" (no `-staging` in it, and the production namespace). Give access again too, for
+   example by importing the same CSV file.
+4. **Deploy.** Merge `staging` into `main`, then run the production pipeline (it waits for you).
+5. **Check again** and **Live**, on production Poros.
+
+Done: people open it at `poros.pti-cosmetics.com/<path>/`.
 
 ## Already online with its own login?
 
@@ -94,20 +115,39 @@ Then **order matters**, because the moment the new version is deployed, the old 
 1. Do steps 1, 2 and 3 first. The Draft and the access are ready while the old login keeps
    working. Do **not** merge yet.
 2. Agree a time with the DAI Platform team, outside working hours.
-3. Then, in one go: merge and deploy › in Poros, **Check again** and set **Live** › the Platform
-   team deletes the dashboard's old Ingress (its own address on the Poros host).
+3. Then, in one go: the Platform team puts the Poros settings in the ConfigMap › merge and
+   deploy › in Poros, **Check again** and set **Live** › the Platform team deletes the
+   dashboard's old Ingress (its own address on the Poros host).
+
+Staging and production each get their own switch-over, at their own agreed time.
 
 Between deploying and deleting that Ingress, everyone gets "not signed in" errors on your
 dashboard. Keep that gap to a few minutes.
 
 ## What to ask the DAI Platform team
 
-Only these. Everything else you do yourself.
+Only these, for each environment (staging first, production later). Everything else you do
+yourself.
 
 | When | Ask for |
 |---|---|
-| Your dashboard runs in a **new namespace** | Add the namespace to Poros's allow-list, and allow traffic from namespace `poros` into it (NetworkPolicy). Put both in the Deployment Request for the namespace |
-| Your dashboard is **already online with its own login** | Delete its old Ingress at the switch-over (above) |
+| Before the Poros version of your dashboard is deployed | The **Poros settings** below in your dashboard's ConfigMap. For a new dashboard, put them in its Deployment Request |
+| Your dashboard runs in a **new namespace** | Add the namespace to that Poros's allow-list, and allow traffic from namespace `poros` into it (NetworkPolicy). Also in the Deployment Request for the namespace |
+| Your dashboard is **already online with its own login** | At the switch-over: the Poros settings, then delete its old Ingress (above) |
+
+The Poros settings:
+
+| Setting | Staging | Production |
+|---|---|---|
+| `SIGN_IN` | `poros` | `poros` |
+| `PLATFORM_ISSUER` | `https://poros-staging.paradev.io` | `https://poros.pti-cosmetics.com` |
+| `PLATFORM_JWKS_URL` | `https://poros-staging.paradev.io/.well-known/jwks.json` | `https://poros.pti-cosmetics.com/.well-known/jwks.json` |
+| `PLATFORM_AUDIENCE` | Your path, e.g. `ct-manuf` | The same path |
+
+`SIGN_IN` is for dashboards made from the DAI templates; Claude tells you the exact names if
+yours differs. Poros shows the same values on **Edit dashboard** › **Send to the developer**.
+Once the switch-over is done, the old Microsoft sign-in settings (`AZURE_*`, `AUTH_*`) can be
+removed from the ConfigMap and Secret.
 
 ## Something wrong?
 
