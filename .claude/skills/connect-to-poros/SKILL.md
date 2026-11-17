@@ -144,7 +144,17 @@ prerequisites"):
     they say it is done (or what they see instead) before the next. Use Poros's own labels,
     in bold, and give every value ready to paste. If they have no **New** button in
     **Explore**, they are not a Maintainer yet: stop, a Poros Admin gives that role.
-    1. Open Poros (staging: `https://poros-staging.paradev.io`) › **Explore**.
+
+    First ask which Poros. They are separate, each with its own dashboards and access, so a
+    dashboard is added and given access in each:
+
+    | | Poros | Deployed from |
+    |---|---|---|
+    | Staging | `https://poros-staging.paradev.io` | branch `staging` |
+    | Production | `https://poros.pti-cosmetics.com` | `staging` merged into `main`, manual pipeline |
+
+    Production only once it works on staging and "Before production" holds.
+    1. Open that Poros › **Explore**.
     2. Open the group the dashboard belongs in. None fits: **New** › **Group**, a name,
        **Create group**; suggest a second owner so the group is never stuck.
     3. In the group: **New** › **Dashboard**. **New** › **Dashboard** greyed out means they do
@@ -156,8 +166,15 @@ prerequisites"):
        current users, **Add people**, **Add to an access group**, or **Everyone signed in**
        for dashboards with nothing sensitive. People can be added before their first
        sign-in. Do not do this yourself; never pick who gets access for them.
-    6. Not online yet: they merge to `staging`. Already online with its own login: stop
-       after step 5 and plan the switch-over with them ("Moving an existing dashboard").
+    6. Not online yet: before merging, the DAI Platform team puts the Poros settings in
+       that environment's ConfigMap (developers cannot change ConfigMaps; for a new
+       dashboard they go in its Deployment Request): `SIGN_IN=poros` where the app has it,
+       `PLATFORM_ISSUER=<that Poros's origin>`,
+       `PLATFORM_JWKS_URL=<that Poros's origin>/.well-known/jwks.json`,
+       `PLATFORM_AUDIENCE=<slug>`. Give them the exact names this app reads. Then they merge
+       (staging: to `staging`; production: `staging` into `main`, then run the production
+       pipeline). Already online with its own login: stop after step 5 and plan the
+       switch-over with them ("Moving an existing dashboard").
     7. Once deployed: **Edit dashboard** › **Check again**; both Poros checks must be green.
        Then tell them which **Developer confirms** boxes are true, from what you changed
        and proved (base path, token, Poros bar, default role, tracking). They tick only
@@ -227,9 +244,12 @@ way gets 401. So:
 1. Draft in Poros and access given first (step 10, 1–5), while the old login still works.
    Do not merge yet.
 2. A time agreed with the DAI Platform team, outside working hours.
-3. In one go: merge and deploy › **Check again** and **Live** in Poros › the Platform team
-   deletes the dashboard's own Ingress on the Poros host (the reconcile job never deletes
-   it by itself).
+3. In one go: the Platform team puts the Poros settings in the ConfigMap (step 10.6) ›
+   merge and deploy › **Check again** and **Live** in Poros › the Platform team deletes the
+   dashboard's own Ingress on the Poros host (the reconcile job never deletes it by itself).
+
+Staging and production each get their own switch-over, at their own agreed time. Once it is
+done, the old `AZURE_*` / `AUTH_*` settings can be removed from the ConfigMap and Secret.
 
 With **apply-event-tracking**: identify the user from `/<slug>/api/me` with `id = sub`.
 Do not fire `user_logged_in` (sign-in happens in Poros, not here). On Sign out,
