@@ -30,3 +30,7 @@ docs
 # Container check script, CI config
 verify.sh
 .gitlab-ci.yml
+
+# Private keys — never in the image
+*.p8
+*.pem

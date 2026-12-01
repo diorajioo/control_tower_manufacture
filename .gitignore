@@ -64,6 +64,5 @@ out/
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/apply-event-tracking/
-!.claude/skills/connect-to-poros/
 # Kubernetes secret (template: k8s/secret.example.yaml)
 k8s/secret.yaml
