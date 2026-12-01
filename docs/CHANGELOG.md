@@ -4,6 +4,11 @@ Derived from git log and conversation history. Most recent changes first.
 
 ---
 
+## 2026-12-01
+
+### Added
+- Snowflake key-pair sign-in (`lib/snowflake.ts`): when `SNOWFLAKE_PRIVATE_KEY` is set (base64 of the `.p8`, or its PEM), the app signs in with `SNOWFLAKE_JWT` instead of the password; `SNOWFLAKE_PRIVATE_KEY_PASSPHRASE` for an encrypted key, optional `SNOWFLAKE_ROLE`. Password sign-in still works while the key is empty. Planned user: `WEB_CT_MANUF`.
+
 ## 2026-11-10
 
 ### Fixed

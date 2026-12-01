@@ -46,8 +46,11 @@ Open [http://localhost:3000](http://localhost:3000). You will be redirected to `
 | Variable | Required | Notes |
 |---|---|---|
 | `SNOWFLAKE_ACCOUNT` | Yes | Account identifier (e.g. `yb58945.ap-southeast-3.aws`) |
-| `SNOWFLAKE_USER` | Yes | Service account username |
-| `SNOWFLAKE_PASSWORD` | Yes | Service account password |
+| `SNOWFLAKE_USERNAME` | Yes | Service account username (e.g. `WEB_CT_MANUF`) |
+| `SNOWFLAKE_PRIVATE_KEY` | One of the two | Key-pair sign-in: the `.p8` file as one base64 line (`base64 -i rsa_key.p8 \| tr -d '\n'`). Used instead of the password when set |
+| `SNOWFLAKE_PRIVATE_KEY_PASSPHRASE` | If the key is encrypted | Passphrase of an encrypted `.p8` (first line `-----BEGIN ENCRYPTED PRIVATE KEY-----`) |
+| `SNOWFLAKE_PASSWORD` | One of the two | Password sign-in (only when `SNOWFLAKE_PRIVATE_KEY` is empty) |
+| `SNOWFLAKE_ROLE` | No | Role to use; empty = the user's default role |
 | `SNOWFLAKE_DATABASE` | Yes | e.g. `MIGRATION` |
 | `SNOWFLAKE_WAREHOUSE` | Yes | Compute warehouse name |
 | `SNOWFLAKE_SCHEMA` | Yes | e.g. `CONTROL_TOWER` |

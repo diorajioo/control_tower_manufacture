@@ -1,4 +1,5 @@
 import snowflake from "snowflake-sdk";
+import { createPrivateKey } from "crypto";
 
 // Tables this app is allowed to query. Adding a new table requires an
 // explicit entry here — any query referencing an unlisted table throws.
@@ -22,6 +23,23 @@ export function assertTablesAllowed(sql: string): void {
   }
 }
 
+// Sign-in: key-pair when SNOWFLAKE_PRIVATE_KEY is set (base64 of the .p8 file, or the PEM itself),
+// else username + password. An encrypted key is opened with SNOWFLAKE_PRIVATE_KEY_PASSPHRASE.
+function credentials(): { password: string } | { authenticator: "SNOWFLAKE_JWT"; privateKey: string } {
+  const raw = process.env.SNOWFLAKE_PRIVATE_KEY?.trim();
+  if (!raw) return { password: process.env.SNOWFLAKE_PASSWORD! };
+  const pem = raw.includes("-----BEGIN") ? raw.replace(/\\n/g, "\n") : Buffer.from(raw, "base64").toString("utf8");
+  const passphrase = process.env.SNOWFLAKE_PRIVATE_KEY_PASSPHRASE || undefined;
+  let key;
+  try { key = createPrivateKey({ key: pem, format: "pem", passphrase }); }
+  catch {
+    throw new Error(pem.includes("ENCRYPTED") && !passphrase
+      ? "SNOWFLAKE_PRIVATE_KEY is encrypted: set SNOWFLAKE_PRIVATE_KEY_PASSPHRASE"
+      : "SNOWFLAKE_PRIVATE_KEY could not be read: expected the .p8 file as base64 (or its PEM text), and the right passphrase if it is encrypted");
+  }
+  return { authenticator: "SNOWFLAKE_JWT", privateKey: key.export({ type: "pkcs8", format: "pem" }).toString() };
+}
+
 let connection: snowflake.Connection | null = null;
 let connectingPromise: Promise<snowflake.Connection> | null = null;
 
@@ -31,11 +49,14 @@ export async function getConnection(): Promise<snowflake.Connection> {
   // Prevent multiple simultaneous connect attempts
   if (connectingPromise) return connectingPromise;
 
+  const auth = credentials(); // throws here on a bad key, before connectingPromise is set
+
   connectingPromise = new Promise<snowflake.Connection>((resolve, reject) => {
     const conn = snowflake.createConnection({
       account: process.env.SNOWFLAKE_ACCOUNT!,
       username: process.env.SNOWFLAKE_USERNAME!,
-      password: process.env.SNOWFLAKE_PASSWORD!,
+      ...auth,
+      ...(process.env.SNOWFLAKE_ROLE ? { role: process.env.SNOWFLAKE_ROLE } : {}),
       warehouse: process.env.SNOWFLAKE_WAREHOUSE || "COMPUTE_WH",
       database: process.env.SNOWFLAKE_DATABASE || "MIGRATION",
       schema: process.env.SNOWFLAKE_SCHEMA || "CONTROL_TOWER",
