@@ -125,7 +125,7 @@ The Snowflake service account should have:
 
 ### Rotation
 
-Rotate `SNOWFLAKE_PASSWORD` (or private key) every 90 days.
+Rotate `SNOWFLAKE_PASSWORD` (or private key) every 90 days. Key-pair sign-in (`SNOWFLAKE_PRIVATE_KEY`, `lib/snowflake.ts`) is preferred; the `.p8` file never goes into the repo or a chat — only into `.env.local`, Vercel env and the Kubernetes Secret.
 Document the rotation in the internal runbook — not in this file.
 
 ---
@@ -189,7 +189,7 @@ The chat system prompt includes strict instructions, but also:
 
 ## 9. Secrets Checklist (per deployment)
 
-- [ ] `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_PASSWORD`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_SCHEMA` set in env
+- [ ] `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USERNAME`, `SNOWFLAKE_PRIVATE_KEY` (+ `SNOWFLAKE_PRIVATE_KEY_PASSPHRASE` if encrypted) or `SNOWFLAKE_PASSWORD`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_SCHEMA` set in env
 - [ ] `NEXTAUTH_SECRET` set (32+ char random string)
 - [ ] `NEXTAUTH_URL` set to the canonical deployment URL
 - [ ] `GROQ_API_KEY` set, not exposed to client
