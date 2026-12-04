@@ -362,6 +362,6 @@ backend; table names are the same on both. Status (2026-10-04): framework ready,
   are preserved — ClickHouse functions ARE case-sensitive, e.g. `toDate` ≠ `todate`); result keys are uppercased back in
   `executeClickHouse()` so TypeScript typings continue to use uppercase field names.
   **Env vars must use lowercase DB names:** `CLICKHOUSE_DB_CONTROL_TOWER=migration__control_tower`,
-  `CLICKHOUSE_DB_DATAMART=datamart__manufacture`. Uppercase values → "Database does not exist" errors at runtime.
+  `CLICKHOUSE_DB_DATAMART=datamart__manufacture`, `CLICKHOUSE_DB_DATAMART_CONTROL_TOWER=datamart__control_tower` (Output tables; this is also the default). Uppercase values → "Database does not exist" errors at runtime.
 - **Switch:** fill the `CLICKHOUSE_*` env (Vercel + `.env.local`), run the compare script until it reports no differences,
   then set `DATA_SOURCE=clickhouse` in Vercel.

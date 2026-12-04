@@ -4,7 +4,7 @@
 
 - **Account:** yb58945.ap-southeast-3.aws (Jakarta region)
 - **Schema 1:** `MIGRATION.CONTROL_TOWER` — manufacturing process data
-- **Schema 2:** `DATAMART.MANUFACTURE` — production output summaries
+- **Schema 2:** `DATAMART.CONTROL_TOWER` — production output from SAP (`PRODUCTION_OUTPUT_FG_SAP`, `PRODUCTION_OUTPUT_OLAH_SAP`, since 2026-12-04; same columns as the old `DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_*`, data from 2026-01-05). `CORRECTION_DATE` = SAP posting date. ClickHouse: database `datamart__control_tower`.
 
 Connection managed via `lib/snowflake.ts` using the `snowflake-sdk`. All queries use parameterized bindings (`?` placeholders) — never string concatenation for user-supplied values.
 
@@ -97,7 +97,7 @@ Source for: E2E Productivity, E2E Sparkline.
 
 ---
 
-### `DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_OLAH`
+### `DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_OLAH_SAP`
 
 Source for: Bulk Output (kg), Bulk Loss.
 
@@ -113,7 +113,7 @@ Other columns used: `SNFG_COMPONENT_NAME` (FG process order → plant via `LT_TA
 
 ---
 
-### `DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_FG`
+### `DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_FG_SAP`
 
 Source for: FG Output (pcs).
 
@@ -136,8 +136,8 @@ Other columns used: `SNFG_NAME` (FG process order → plant via `LT_TABLE`), `LI
 | Pack Loss, OEE, Downstream Prod, Manhours, OEE Sparkline | `CT_MANUF_KEMAS` | `KEMAS_COMPLETED_AT` |
 | E2E Productivity, E2E Sparkline | `CT_MANUF_E2E` | `KEMAS_COMPLETED_AT` |
 | Upstream Productivity | `CT_MANUF_OLAH` | `OLAH_COMPLETED_AT` |
-| Bulk Loss, Bulk Output | `DATAMART_PRODUCTION_OUTPUT_OLAH` | `CORRECTION_DATE` |
-| FG Output | `DATAMART_PRODUCTION_OUTPUT_FG` | `CORRECTION_DATE` |
+| Bulk Loss, Bulk Output | `PRODUCTION_OUTPUT_OLAH_SAP` | `CORRECTION_DATE` |
+| FG Output | `PRODUCTION_OUTPUT_FG_SAP` | `CORRECTION_DATE` |
 
 ---
 

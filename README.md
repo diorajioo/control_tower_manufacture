@@ -18,7 +18,7 @@ Displays Lead Time, Yield, Right First Time, Output, OEE, OPE, and Productivity 
 | System | Object | Refresh |
 |---|---|---|
 | Snowflake | `MIGRATION.CONTROL_TOWER.CT_MANUF_*` (LEADTIME, E2E, OLAH, KEMAS, TRENDS) | Per ETL load; app cache 1 hour |
-| Snowflake | `DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_FG` / `_OLAH` | Per ETL load; app cache 1 hour |
+| Snowflake | `DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_FG_SAP` / `_OLAH` | Per ETL load; app cache 1 hour |
 | ClickHouse (internal) | Same tables, used when `DATA_SOURCE=clickhouse` (Kubernetes) | Per ETL load; app cache 1 hour |
 
 ## Tech stack

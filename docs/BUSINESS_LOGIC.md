@@ -18,7 +18,7 @@ All KPI queries accept these filters, applied identically across every metric:
 
 Filters persist to `localStorage` key `ct-filters`. All KPI cards and charts respond to the same filter state simultaneously.
 
-**Output datamarts (since 2026-11-02):** `DATAMART_PRODUCTION_OUTPUT_FG` and `DATAMART_PRODUCTION_OUTPUT_OLAH` have no PLANT column, but each material form is made in one plant — YTD 2026 FG: LIQUID 100% J2, SEMISOLID 99% J4, POWDER 100% J1, form "J6" = J6. **Output's plant = the plant of the row's `MATERIAL_FORM_NAME`** (`OUTPUT_FORM_PLANT` / `OUTPUT_PLANT_SQL` in `lib/queries.ts`; a form not in the map → "(Not set)"). The plant filter, the Output per Plant donut, Metric Trend By plant and the AI plant drivers all use it, so they agree to the unit and add up to the card. The UI always says plant, never form (user decision 2026-11-02). Update the map if a form moves plant; replace it once the datamarts carry a plant. **Bulk Loss** still ignores the plant filter.
+**Output datamarts (since 2026-11-02):** `PRODUCTION_OUTPUT_FG_SAP` and `PRODUCTION_OUTPUT_OLAH_SAP` have no PLANT column, but each material form is made in one plant — YTD 2026 FG: LIQUID 100% J2, SEMISOLID 99% J4, POWDER 100% J1, form "J6" = J6. **Output's plant = the plant of the row's `MATERIAL_FORM_NAME`** (`OUTPUT_FORM_PLANT` / `OUTPUT_PLANT_SQL` in `lib/queries.ts`; a form not in the map → "(Not set)"). The plant filter, the Output per Plant donut, Metric Trend By plant and the AI plant drivers all use it, so they agree to the unit and add up to the card. The UI always says plant, never form (user decision 2026-11-02). Update the map if a form moves plant; replace it once the datamarts carry a plant. **Bulk Loss** still ignores the plant filter.
 
 ---
 
@@ -85,7 +85,7 @@ pack_loss_pct = SUM(QTY_FG_RETUR) / SUM(QTY_TOTAL) × 100
 **Target:** ≤ 1% (green), ≤ 2% (amber), > 2% (red/critical).
 
 #### 2b. Bulk Loss % (pengolahan)
-**Table:** `DATAMART_PRODUCTION_OUTPUT_OLAH`, date column: `CORRECTION_DATE`
+**Table:** `PRODUCTION_OUTPUT_OLAH_SAP`, date column: `CORRECTION_DATE`
 ⚠️ Plant filter NOT applied to Bulk Loss (Output uses the PO's plant — see Filters).
 
 ```
@@ -117,15 +117,15 @@ rft_pct = COUNT(ACTIVITY ≠ 'ADJUST') / COUNT(ACTIVITY) × 100
 
 | Variant | Table | Formula | Unit |
 |---|---|---|---|
-| **FG Output** | `DATAMART_PRODUCTION_OUTPUT_FG` | `SUM(QUANTITY)` | pcs |
-| **Bulk Output** | `DATAMART_PRODUCTION_OUTPUT_OLAH` | `SUM(REALIZATION_QUANTITY)` | kg |
+| **FG Output** | `PRODUCTION_OUTPUT_FG_SAP` | `SUM(QUANTITY)` | pcs |
+| **Bulk Output** | `PRODUCTION_OUTPUT_OLAH_SAP` | `SUM(REALIZATION_QUANTITY)` | kg |
 
-Date columns: `CORRECTION_DATE` for both.
+Date columns: `CORRECTION_DATE` for both (= SAP posting date). Source tables since 2026-12-04: `DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_FG_SAP` / `_OLAH_SAP`, data from 2026-01-05.
 Plant: the plant of the row's form (see Filters → Output datamarts).
 
-**One source per variant (since 2026-11-02):** every FG visual — card, Metric Trend, Tactical total, SKU & PO, per plant, trend, per line, per brand / variant / SKU group, top SKU — reads `DATAMART_PRODUCTION_OUTPUT_FG` (`fgRows()`), so each breakdown adds up to the card. FG: PO = `SNFG_NAME`, SKU = `COITEM_CODE` / `FINISHED_GOOD_NAME`, line = `LINE_NAME` (filling / packing line), brand / variant = `PRODUCT_BRAND_NAME` / `VARIANT_NAME`, form = `MATERIAL_FORM_NAME`; SKU group is not in the datamart and comes from the PO's lead time rows. Rows without a line / brand show as "(Not set)". Before, the FG breakdowns read `RELEASE_QTY` per PO from the lead time data on `PO_FG_DONE_DATE` (brand / SKU off by 0.3–2% from the card) and the per-line chart counted a PO on every line of its route (weighing, mixing, filling) — LWO01 showed 224 M pcs YTD against a 349 M total.
+**One source per variant (since 2026-11-02):** every FG visual — card, Metric Trend, Tactical total, SKU & PO, per plant, trend, per line, per brand / variant / SKU group, top SKU — reads `PRODUCTION_OUTPUT_FG_SAP` (`fgRows()`), so each breakdown adds up to the card. FG: PO = `SNFG_NAME`, SKU = `COITEM_CODE` / `FINISHED_GOOD_NAME`, line = `LINE_NAME` (filling / packing line), brand / variant = `PRODUCT_BRAND_NAME` / `VARIANT_NAME`, form = `MATERIAL_FORM_NAME`; SKU group is not in the datamart and comes from the PO's lead time rows. Rows without a line / brand show as "(Not set)". Before, the FG breakdowns read `RELEASE_QTY` per PO from the lead time data on `PO_FG_DONE_DATE` (brand / SKU off by 0.3–2% from the card) and the per-line chart counted a PO on every line of its route (weighing, mixing, filling) — LWO01 showed 224 M pcs YTD against a 349 M total.
 
-**Tactical Output section, FG / Bulk toggle:** every visual (Total & Achievement, SKU & PO, per plant, trend, per line, per brand / variant, top SKU) follows the toggle, the Header filters and the section's click filter. Bulk reads only `DATAMART_PRODUCTION_OUTPUT_OLAH` (kg, `CORRECTION_DATE`): PO = `NOMO_NAME` (bulk process order), SKU = `COITEM_BULK_CODE`, form = `MATERIAL_FORM_NAME`, line = `LINE_NAME` (mixing line), brand / variant = `PRODUCT_BRAND_NAME` / `VARIANT_NAME`; no SKU group. Bulk achievement = realized ÷ theoretical kg (`THEORETICAL_QUANTITY`), gap = realized − theoretical; the trend draws theoretical kg as the dashed line. FG has no theoretical quantity yet.
+**Tactical Output section, FG / Bulk toggle:** every visual (Total & Achievement, SKU & PO, per plant, trend, per line, per brand / variant, top SKU) follows the toggle, the Header filters and the section's click filter. Bulk reads only `PRODUCTION_OUTPUT_OLAH_SAP` (kg, `CORRECTION_DATE`): PO = `NOMO_NAME` (bulk process order), SKU = `COITEM_BULK_CODE`, form = `MATERIAL_FORM_NAME`, line = `LINE_NAME` (mixing line), brand / variant = `PRODUCT_BRAND_NAME` / `VARIANT_NAME`; no SKU group. Bulk achievement = realized ÷ theoretical kg (`THEORETICAL_QUANTITY`), gap = realized − theoretical; the trend draws theoretical kg as the dashed line. FG has no theoretical quantity yet.
 
 No threshold color coding — Output is informational.
 

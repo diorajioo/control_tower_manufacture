@@ -19,7 +19,7 @@ async function run(plant: string, startDate: string, endDate: string, period: st
   return { ...cur, prevTotal: prev.total, trend };
 }
 
-const cached = unstable_cache(run, ["output-stats-v3"], { revalidate: 3600, tags: ["kpi"] });
+const cached = unstable_cache(run, ["output-stats-v4"], { revalidate: 3600, tags: ["kpi"] });
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);

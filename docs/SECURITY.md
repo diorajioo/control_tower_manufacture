@@ -119,7 +119,7 @@ Since 2026-10-06 the alert goes out as an Adaptive Card: all content (KPI name, 
 
 The Snowflake service account should have:
 - `SELECT` on `MIGRATION.CONTROL_TOWER.*`
-- `SELECT` on `DATAMART.MANUFACTURE.*`
+- `SELECT` on `DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_FG_SAP` and `PRODUCTION_OUTPUT_OLAH_SAP` (Output, Bulk Loss)
 - No `INSERT`, `UPDATE`, `DELETE`, `DROP`, or `CREATE` privileges
 - No access to other schemas/databases
 

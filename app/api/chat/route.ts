@@ -128,7 +128,7 @@ async function executeGetKpiData(args: {
           SELECT SUM(BULK_LOSS_QUANTITY) AS BULK_LOSS_KG,
             SUM(THEORETICAL_QUANTITY) AS THEORETICAL_KG,
             SUM(BULK_LOSS_QUANTITY)/NULLIF(SUM(THEORETICAL_QUANTITY),0)*100 AS BULK_LOSS_PCT
-          FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_OLAH
+          FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_OLAH_SAP
           WHERE CORRECTION_DATE BETWEEN ? AND ?
         `, dateBinds);
         break;
@@ -155,7 +155,7 @@ async function executeGetKpiData(args: {
       case "output_bulk": {
         rows = await executeQuery(`
           SELECT SUM(REALIZATION_QUANTITY) AS TOTAL_BULK_KG
-          FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_OLAH
+          FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_OLAH_SAP
           WHERE CORRECTION_DATE BETWEEN ? AND ?
         `, dateBinds);
         break;
@@ -163,7 +163,7 @@ async function executeGetKpiData(args: {
       case "output_fg": {
         rows = await executeQuery(`
           SELECT SUM(QUANTITY) AS TOTAL_FG_PCS
-          FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_FG
+          FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_FG_SAP
           WHERE CORRECTION_DATE BETWEEN ? AND ?
         `, dateBinds);
         break;
