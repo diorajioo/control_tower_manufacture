@@ -38,7 +38,7 @@ Rules:
 | KPI | Tabel Snowflake | Status |
 |---|---|---|
 | Lead Time | `CT_MANUF_LEADTIME` | Real data |
-| Output (FG/Bulk) | `DATAMART_PRODUCTION_OUTPUT_FG/OLAH` | Real data |
+| Output (FG/Bulk) | `PRODUCTION_OUTPUT_FG_SAP / OLAH_SAP` | Real data |
 | RFT | `CT_MANUF_LEADTIME` | Real data |
 | E2E Productivity | `CT_MANUF_E2E` | Real data, prior period YTD bisa kosong |
 | OEE | `CT_MANUF_KEMAS` | `noData` (belum connect) |

@@ -20,6 +20,7 @@ export function clickhouseDatabaseMap(): Record<string, string> {
   return {
     "MIGRATION.CONTROL_TOWER": process.env.CLICKHOUSE_DB_CONTROL_TOWER || "CONTROL_TOWER",
     "DATAMART.MANUFACTURE":    process.env.CLICKHOUSE_DB_DATAMART      || "MANUFACTURE",
+    "DATAMART.CONTROL_TOWER":  process.env.CLICKHOUSE_DB_DATAMART_CONTROL_TOWER || "datamart__control_tower",
   };
 }
 

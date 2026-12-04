@@ -4,6 +4,11 @@ Derived from git log and conversation history. Most recent changes first.
 
 ---
 
+## 2026-12-04
+
+### Changed
+- Output FG / Bulk and Bulk Loss read the SAP tables `DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_FG_SAP` / `PRODUCTION_OUTPUT_OLAH_SAP` (ClickHouse `datamart__control_tower`, new optional `CLICKHOUSE_DB_DATAMART_CONTROL_TOWER`) instead of `DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_FG` / `_OLAH`. Same columns; `CORRECTION_DATE` is the SAP posting date. Data starts 2026-01-05. Oct 2026: FG 44,984,300 pcs (was 44,265,804), Bulk 2,396,788 kg (was 2,351,111). Output / KPI / trend caches bumped.
+
 ## 2026-12-01
 
 ### Added

@@ -110,7 +110,7 @@ Nav links: Overview / Lead Time / Output / Productivity / OEE / Energy / Setting
 ## Evidence on Hand
 
 - Kode Next.js 14 lengkap di repositori (github.com/diorajioo/control_tower_manufacture)
-- Snowflake tables: CT_MANUF_LEADTIME, CT_MANUF_KEMAS, CT_MANUF_OLAH, CT_MANUF_E2E, CT_MANUF_TRENDS, DATAMART_PRODUCTION_OUTPUT_OLAH, DATAMART_PRODUCTION_OUTPUT_FG
+- Snowflake tables: CT_MANUF_LEADTIME, CT_MANUF_KEMAS, CT_MANUF_OLAH, CT_MANUF_E2E, CT_MANUF_TRENDS, PRODUCTION_OUTPUT_OLAH_SAP, PRODUCTION_OUTPUT_FG_SAP
 - Vercel deployment: control-tower-manufacture.vercel.app (branch main)
 - Versi produk: v1.1
 

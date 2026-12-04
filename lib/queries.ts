@@ -723,7 +723,7 @@ export async function getRightFirstTime(filters: QueryFilters) {
 }
 
 // Yield (Pack Loss) → CT_MANUF_KEMAS: QTY_FG_RETUR / QTY_TOTAL
-// Yield (Bulk Loss) → DATAMART_PRODUCTION_OUTPUT_OLAH: (THEORETICAL - REALIZATION) / THEORETICAL
+// Yield (Bulk Loss) → PRODUCTION_OUTPUT_OLAH_SAP: (THEORETICAL - REALIZATION) / THEORETICAL
 export async function getYieldKPI(filters: QueryFilters) {
   const { sql: kemasDatePred, binds: dateBinds } = periodDateWhere("KEMAS_COMPLETED_AT", filters.period, filters.startDate, filters.endDate);
   const { sql: corrDatePred } = periodDateWhere("CORRECTION_DATE", filters.period, filters.startDate, filters.endDate);
@@ -741,7 +741,7 @@ export async function getYieldKPI(filters: QueryFilters) {
       SELECT
         SUM(REALIZATION_QUANTITY) AS TOTAL_REALIZATION,
         SUM(THEORETICAL_QUANTITY) AS TOTAL_THEORETICAL
-      FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_OLAH
+      FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_OLAH_SAP
       WHERE ${corrDatePred}
     `, dateBinds),
   ]);
@@ -767,7 +767,7 @@ export async function getYieldKPI(filters: QueryFilters) {
 }
 
 // ── Output — FG (Tactical → Output and the Output trend) ─────────────────────────────────────────────────────
-// One source for every FG chart: DATAMART_PRODUCTION_OUTPUT_FG, pcs, dated by CORRECTION_DATE — the same rows as the
+// One source for every FG chart: PRODUCTION_OUTPUT_FG_SAP, pcs, dated by CORRECTION_DATE — the same rows as the
 // FG KPI card, so every breakdown adds up to the card (before 2026-11-02 the breakdowns read RELEASE_QTY per PO from
 // the lead time data on PO_FG_DONE_DATE, and the line chart counted a PO on every line it passed). A row = one FG
 // release: SNFG_NAME = FG process order, COITEM_CODE / FINISHED_GOOD_NAME = SKU, LINE_NAME = filling / packing line.
@@ -791,7 +791,7 @@ function fgRows(filters: QueryFilters, sel?: OutputSel | null): { sql: string; b
     sql: `
       SELECT * FROM (
         SELECT b.*, g.SKU_GROUP, ${OUTPUT_PLANT_SQL} AS PLANT
-        FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_FG b
+        FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_FG_SAP b
         LEFT JOIN (SELECT PROCESS_ORDER_FG, MAX(SKU_GROUP) AS SKU_GROUP FROM MIGRATION.CONTROL_TOWER.CT_MANUF_LEADTIME GROUP BY PROCESS_ORDER_FG) g
           ON g.PROCESS_ORDER_FG = b.SNFG_NAME
         WHERE ${datePred}
@@ -900,7 +900,7 @@ const OUTPUT_PLANT_SQL = `CASE MATERIAL_FORM_NAME ${Object.entries(OUTPUT_FORM_P
 const outputPlantWhere = (plant?: string) => (hasPlant(plant) ? `AND ${OUTPUT_PLANT_SQL} = ?` : "");
 
 // ── Output — Bulk (Tactical → Output, FG / Bulk toggle = Bulk) ────────────────────────────────────────────────
-// One source for every Bulk chart: DATAMART_PRODUCTION_OUTPUT_OLAH, kg, dated by CORRECTION_DATE (same as the
+// One source for every Bulk chart: PRODUCTION_OUTPUT_OLAH_SAP, kg, dated by CORRECTION_DATE (same as the
 // Bulk KPI card). A row = one bulk batch: NOMO_NAME = bulk process order, COITEM_BULK_CODE / BULK_NAME = bulk SKU.
 // Cross-filter (OutputSel) reads the batch's own columns; SKU group does not exist for bulk.
 const BULK_SEL_COL: Partial<Record<OutputSelDim, string>> = {
@@ -917,7 +917,7 @@ function bulkRows(filters: QueryFilters, sel?: OutputSel | null): { sql: string;
   return {
     sql: `
       SELECT b.*, ${OUTPUT_PLANT_SQL} AS PLANT
-      FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_OLAH b
+      FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_OLAH_SAP b
       WHERE ${datePred}
         ${outputPlantWhere(filters.plant)}
         ${selSql}`,
@@ -1058,8 +1058,8 @@ export async function getOutputPoList(filters: QueryFilters, metric: "fg" | "bul
   }));
 }
 
-// Output (Bulk) → DATAMART_PRODUCTION_OUTPUT_OLAH.REALIZATION_QUANTITY filtered on CORRECTION_DATE
-// Output (FG)   → DATAMART_PRODUCTION_OUTPUT_FG.QUANTITY filtered on CORRECTION_DATE
+// Output (Bulk) → PRODUCTION_OUTPUT_OLAH_SAP.REALIZATION_QUANTITY filtered on CORRECTION_DATE
+// Output (FG)   → PRODUCTION_OUTPUT_FG_SAP.QUANTITY filtered on CORRECTION_DATE
 // Plant filter through the row's form (outputPlantWhere).
 export async function getOutputKPI(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("CORRECTION_DATE", filters.period, filters.startDate, filters.endDate);
@@ -1067,13 +1067,13 @@ export async function getOutputKPI(filters: QueryFilters) {
   const [bulk, fgRows] = await Promise.all([
     executeQuery<{ TOTAL_BULK: number }>(`
       SELECT SUM(REALIZATION_QUANTITY) AS TOTAL_BULK
-      FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_OLAH
+      FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_OLAH_SAP
       WHERE ${datePred}
         ${outputPlantWhere(filters.plant)}
     `, binds),
     executeQuery<{ TOTAL_FG: number }>(`
       SELECT SUM(QUANTITY) AS TOTAL_FG
-      FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_FG
+      FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_FG_SAP
       WHERE ${datePred}
         ${outputPlantWhere(filters.plant)}
     `, binds),
@@ -1113,7 +1113,7 @@ export async function getPlantDrivers(filters: QueryFilters) {
   const [fgRows, e2eRows] = await Promise.all([
     executeQuery<{ PLANT: string; FG: number }>(`
       SELECT ${OUTPUT_PLANT_SQL} AS PLANT, SUM(QUANTITY) AS FG
-      FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_FG
+      FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_FG_SAP
       WHERE ${fgDate.sql}
       GROUP BY 1
     `, fgDate.binds),
@@ -1338,7 +1338,7 @@ export async function getOutputWeekly(filters: QueryFilters) {
     SELECT
       DATE_TRUNC('week', CORRECTION_DATE::DATE) AS WEEK,
       SUM(QUANTITY) AS TOTAL_FG
-    FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_FG
+    FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_FG_SAP
     WHERE ${datePred}
       ${outputPlantWhere(filters.plant)}
     GROUP BY 1
@@ -1353,7 +1353,7 @@ export async function getBulkOutputWeekly(filters: QueryFilters) {
     SELECT
       DATE_TRUNC('week', CORRECTION_DATE::DATE) AS WEEK,
       SUM(REALIZATION_QUANTITY) AS TOTAL_BULK
-    FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_OLAH
+    FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_OLAH_SAP
     WHERE ${datePred}
       ${outputPlantWhere(filters.plant)}
     GROUP BY 1
@@ -1368,7 +1368,7 @@ export async function getYieldWeekly(filters: QueryFilters) {
     SELECT
       DATE_TRUNC('week', CORRECTION_DATE::DATE) AS WEEK,
       ABS(SUM(THEORETICAL_QUANTITY) - SUM(REALIZATION_QUANTITY)) / NULLIF(SUM(THEORETICAL_QUANTITY), 0) * 100 AS BULK_LOSS_PCT
-    FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_OLAH
+    FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_OLAH_SAP
     WHERE ${datePred}
     GROUP BY 1
     ORDER BY 1
@@ -1578,7 +1578,7 @@ export async function getTrendKPIByPlant(
         SELECT DATE_TRUNC('${unit}', CORRECTION_DATE::DATE) AS WEEK,
           'All plants' AS PLANT,
           ABS(SUM(THEORETICAL_QUANTITY) - SUM(REALIZATION_QUANTITY)) / NULLIF(SUM(THEORETICAL_QUANTITY), 0) * 100 AS KPI_VALUE
-        FROM DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_OLAH
+        FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_OLAH_SAP
         WHERE CORRECTION_DATE::DATE BETWEEN ${dateRange}
         GROUP BY WEEK
         ORDER BY WEEK
