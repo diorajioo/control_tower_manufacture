@@ -1,5 +1,5 @@
 // Persistent notification state: Teams settings, per-recipient schedules, sent log and the sender connection.
-// Also holds the dashboard access list (lib/access.ts): one small state file, same backends.
+// Also holds the dashboard access list (lib/auth/access.ts): one small state file, same backends.
 //
 // Backend is picked by env, like DATA_SOURCE for queries:
 //   BLOB_STORE_ID (Vercel OIDC — what connecting a store adds today) or BLOB_READ_WRITE_TOKEN set
@@ -19,7 +19,7 @@ export interface RecipientConfig {
   email: string;
   /** "All Plant" or a plant code — alerts and summaries for this plant only */
   plant: string;
-  /** Alert KPI subscription (keys from lib/aiScope.ts → ALERT_KPIS) */
+  /** Alert KPI subscription (keys from lib/ai/aiScope.ts → ALERT_KPIS) */
   kpis: Record<string, boolean>;
   /** instant = when an alert fires; digest = once a day at `time` (WIB, "HH:MM") */
   alerts: { mode: AlertMode; time: string };
@@ -43,7 +43,7 @@ export interface NotifState {
   lastSent: Record<string, number>;
   sender?: SenderConnection;
   lastRun?: number;
-  /** Who may open the dashboard and who is admin (Settings → Admin, lib/access.ts) */
+  /** Who may open the dashboard and who is admin (Settings → Admin, lib/auth/access.ts) */
   access?: AccessState;
 }
 

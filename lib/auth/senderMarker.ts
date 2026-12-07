@@ -1,7 +1,7 @@
 // Value of the "connect the Teams sender" marker cookie (CONNECT_SENDER_COOKIE): an expiry plus an
 // HMAC bound to the admin who clicked Connect. A constant value could be planted by another app on
 // the shared host or any *.paradev.io site, and the next admin sign-in would silently become the
-// sender. Server-only (node:crypto). Check: npx tsx scripts/check-session.ts
+// sender. Server-only (node:crypto). Check: npx tsx scripts/checks/check-session.ts
 import { createHmac, timingSafeEqual } from "crypto";
 
 const TTL_MS = 10 * 60_000;

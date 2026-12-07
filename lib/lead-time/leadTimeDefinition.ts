@@ -32,7 +32,7 @@ export const NDC_RECEIVED_AT_SQL = "MAX(CASE WHEN ACTIVITY = 'RECEIVE NDC' THEN 
 // ── Nett lead time (user definition 2026-11-03) ──────────────────────────────
 // Nett = first Weighing start → last Receive NDC stop, minus the WIP time inside that window (WAITING counts).
 // A PO without Weighing starts at its first activity that is neither PO nor WIP. The WIP time and the split per
-// process come from ltSplitSql (lib/queries.ts): NETT_MIN of the rows that are not PO / WIP, summed per PO.
+// process come from ltSplitSql (lib/queries/): NETT_MIN of the rows that are not PO / WIP, summed per PO.
 
 /** Per-PO start of nett lead time. */
 export const NETT_START_AT_SQL =

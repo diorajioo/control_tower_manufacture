@@ -2,7 +2,7 @@ import { OUT_OF_SCOPE_NOTE } from "@/lib/ai/aiScope";
 import { KPI_RELATIONSHIPS, NARRATIVE_RULES, buildKpiContext } from "@/lib/ai/kpiNarrative";
 import { LEAD_TIME_TARGET_DAYS } from "@/lib/lead-time/leadTimeDefinition";
 
-// Only in-scope fields are rendered into the prompt (see lib/aiScope.ts).
+// Only in-scope fields are rendered into the prompt (see lib/ai/aiScope.ts).
 export interface KPISnapshot {
   oee?: number | null;
   oeePerformance?: number | null;

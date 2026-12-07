@@ -1,6 +1,6 @@
 // Self-check for the absolute session lifetime (lib/basePath.ts → isSessionFresh) and the Teams
-// sender marker (lib/senderMarker.ts).
-//   npx tsx scripts/check-session.ts
+// sender marker (lib/auth/senderMarker.ts).
+//   npx tsx scripts/checks/check-session.ts
 import assert from "node:assert/strict";
 import { SESSION_MAX_AGE_S, isSessionFresh } from "../../lib/basePath";
 import { isSenderMarkerValid, senderMarker } from "../../lib/auth/senderMarker";

@@ -71,7 +71,7 @@ export interface TacticalFilters {
   startDate: string;
   endDate: string;
   period?: string;
-  /** Lead Time page filters (lib/leadTimeFilters.ts) — the Lead Time page reuses TacticalParetoChart */
+  /** Lead Time page filters (lib/lead-time/leadTimeFilters.ts) — the Lead Time page reuses TacticalParetoChart */
   lt?: LtDims;
 }
 
@@ -1659,7 +1659,7 @@ function OutputSection({ kpi, loading, tacticalFilters }: Pick<TacticalViewProps
 
   // Mini cards + donut follow the header filters, FG / Bulk and the pick (/api/dashboard/output-stats).
   // The donut that owns the pick keeps all its slices (it highlights instead) — same rule as the other Output charts.
-  // Plant = the plant of the row's form (lib/queries.ts → OUTPUT_PLANT_SQL); no separate form donut (user 2026-11-02).
+  // Plant = the plant of the row's form (lib/queries/ → OUTPUT_PLANT_SQL); no separate form donut (user 2026-11-02).
   const cards = useOutputStats(tacticalFilters, metric, pick, []);
   const plantStats = useOutputStats(tacticalFilters, metric, pick, "plant");
 

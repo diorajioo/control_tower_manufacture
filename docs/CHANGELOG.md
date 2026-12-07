@@ -4,6 +4,16 @@ Derived from git log and conversation history. Most recent changes first.
 
 ---
 
+## 2026-12-07
+
+### Changed
+- Folders grouped by feature (no behaviour change): `components/{layout,overview,kpi-cards,lead-time,output,chat,monitor,charts,ui,analytics}`, `lib/{queries,lead-time,output,kpi,ai,notifications,auth,warehouse,risk-score,ui}`, `scripts/{checks,dev,risk-score,presentation}`. File names unchanged except `lib/alerts/teams.ts` → `lib/notifications/teamsCard.ts` and `lib/graph/teams.ts` → `lib/notifications/graphTeams.ts`. `lib/db.ts`, `lib/basePath.ts` and `lib/analytics/events.ts` stay put (platform rules, tracking skill). Tree: `docs/ARCHITECTURE.md` → Directory Structure.
+- `lib/queries.ts` split into `lib/queries/` (leadTime, leadTimePage, output, productivity, quality, trends, meta + internal shared / outputRows); `index.ts` re-exports the same public names, so `@/lib/queries` imports are unchanged. Generated SQL byte-identical (754 distinct queries).
+- Dependencies: next 16.4.6, @vercel/blob 2.9.0, overrides for cross-spawn, undici, zod, follow-redirects, toml (Trivy: 0 critical / 0 high).
+
+### Removed
+- Unused (imported nowhere): `KPICard`, `FilterPanel`, `RiskScorePanel`, `StackedBarChart`, `LeadTimeLinearGauge`, `lib/types.ts`, `lib/chat-history.ts`.
+
 ## 2026-12-04
 
 ### Changed

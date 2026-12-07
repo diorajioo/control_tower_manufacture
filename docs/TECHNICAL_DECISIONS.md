@@ -77,9 +77,9 @@
 
 **Context:** Multiple AI providers considered (OpenAI direct, Anthropic, Azure OpenAI).
 
-**Decision:** Groq API as primary AI provider (fastest inference, low cost). Anthropic SDK kept as a fallback provider (available in `lib/ai-provider.ts`).
+**Decision:** Groq API as primary AI provider (fastest inference, low cost). Anthropic SDK kept as a fallback provider (available in `lib/ai/ai-provider.ts`).
 
-**Reason:** Groq provides the fastest TTFB for chat use cases. The diagnostic chatbot requires low latency to feel responsive. Model selection within Groq is dynamic via the registry in `lib/ai-models.ts`.
+**Reason:** Groq provides the fastest TTFB for chat use cases. The diagnostic chatbot requires low latency to feel responsive. Model selection within Groq is dynamic via the registry in `lib/ai/ai-models.ts`.
 
 **Current model registry:**
 - `openai/gpt-oss-120b` — strongest, for complex root-cause analysis
@@ -163,7 +163,7 @@
 
 **Reason:** Enables UI development and stakeholder review without blocking on data pipeline work.
 
-**Impact:** Lead Time page shows static numbers. The Snowflake queries for Lead Time breakdown need to be implemented in `lib/queries.ts` and wired to the Lead Time page UI. This is the most significant known gap in the product.
+**Impact:** Lead Time page shows static numbers. The Snowflake queries for Lead Time breakdown need to be implemented in `lib/queries/` and wired to the Lead Time page UI. This is the most significant known gap in the product.
 
 ---
 

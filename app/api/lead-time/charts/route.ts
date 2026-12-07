@@ -11,7 +11,7 @@ export const maxDuration = 60;
 
 // Charts on /lead-time (Strategic): weekly trend per POSITION + overall, lead time vs PO count per SKU,
 // lead time per stage × VA/NNVA/UNVA (Pareto), and top 10 SKU by lead time (composition / P10–P90 range).
-// scope (PO Created / Released) and metric (gross / nett) drive the Pareto and the Top SKU (lib/queries.ts → ltSplitSql).
+// scope (PO Created / Released) and metric (gross / nett) drive the Pareto and the Top SKU (lib/queries/ → ltSplitSql).
 async function runChartQueries(plant: string, startDate: string, endDate: string, period: string | undefined, dims: string, scope: "created" | "released" = "created", metric: "gross" | "nett" = "gross") {
   // dims = JSON of the Lead Time page filters (part of the cache key)
   const filters = { plant, startDate, endDate, period, lt: JSON.parse(dims) as LtDims };

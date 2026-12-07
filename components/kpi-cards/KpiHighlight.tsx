@@ -16,7 +16,7 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 // In development a warning is logged when no target on the page answers an ID.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Clickable KPIs = metrics with data on a page (same scope as lib/aiScope.ts). */
+/** Clickable KPIs = metrics with data on a page (same scope as lib/ai/aiScope.ts). */
 export const KPI_HIGHLIGHT_IDS = ["leadtime", "output", "productivity"] as const;
 export type KpiHighlightId = (typeof KPI_HIGHLIGHT_IDS)[number];
 

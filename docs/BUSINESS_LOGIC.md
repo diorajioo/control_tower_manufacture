@@ -1,6 +1,6 @@
 # Business Logic — Control Tower Manufacturing
 
-Formula implementations live in `lib/queries.ts`. This document defines rules, thresholds, and business context that aren't derivable from the implementation alone.
+Formula implementations live in `lib/queries/`. This document defines rules, thresholds, and business context that aren't derivable from the implementation alone.
 
 ---
 
@@ -10,15 +10,15 @@ All KPI queries accept these filters, applied identically across every metric:
 
 | Filter | Options | Notes |
 |---|---|---|
-| **Period** | YTD, 30D, 90D, 6M, Today, This Month, Last Month, This Week, Last Week, Custom | Custom uses a date-range picker. Implemented in `lib/queries.ts → periodDateWhere()`. |
+| **Period** | YTD, 30D, 90D, 6M, Today, This Month, Last Month, This Week, Last Week, Custom | Custom uses a date-range picker. Implemented in `lib/queries/ → periodDateWhere()`. |
 | **Plant** | All Plant / specific plant name | "All Plant" → no plant filter applied. Specific plant → `AND PLANT = 'xxx'`. |
 | **Data Level** | Daily / Weekly / Monthly | Controls grouping on trend charts. Does not affect KPI card values. |
 
-**Production day (since 2026-11-02, user definition):** a day runs **07:00 → 07:00 WIB** (shift 1 starts at 07:00), so a week starts **Monday 07:00** and a month at 07:00 on the 1st. Every date filter and every week / month bucket on a timestamp column uses `prodDate(col)` = `DATEADD('hour', -7, col)::DATE` (`lib/productionDay.ts`); "today" is `prodDate(CURRENT_TIMESTAMP())`, so before 07:00 the dashboard still shows the previous day. The Header presets (`prodDay()` / `prodToday()`) count the same way. Timestamp columns: `PO_FG_DONE_DATE`, `KEMAS_COMPLETED_AT`, `OLAH_COMPLETED_AT`. **Output cannot follow it:** `CORRECTION_DATE` in both Output datamarts is a DATE with no time, so Output days are whatever the datamart ETL assigns (to be checked with the data team). The Snowflake session runs in WIB; on ClickHouse `now()` uses the server time zone.
+**Production day (since 2026-11-02, user definition):** a day runs **07:00 → 07:00 WIB** (shift 1 starts at 07:00), so a week starts **Monday 07:00** and a month at 07:00 on the 1st. Every date filter and every week / month bucket on a timestamp column uses `prodDate(col)` = `DATEADD('hour', -7, col)::DATE` (`lib/kpi/productionDay.ts`); "today" is `prodDate(CURRENT_TIMESTAMP())`, so before 07:00 the dashboard still shows the previous day. The Header presets (`prodDay()` / `prodToday()`) count the same way. Timestamp columns: `PO_FG_DONE_DATE`, `KEMAS_COMPLETED_AT`, `OLAH_COMPLETED_AT`. **Output cannot follow it:** `CORRECTION_DATE` in both Output datamarts is a DATE with no time, so Output days are whatever the datamart ETL assigns (to be checked with the data team). The Snowflake session runs in WIB; on ClickHouse `now()` uses the server time zone.
 
 Filters persist to `localStorage` key `ct-filters`. All KPI cards and charts respond to the same filter state simultaneously.
 
-**Output datamarts (since 2026-11-02):** `PRODUCTION_OUTPUT_FG_SAP` and `PRODUCTION_OUTPUT_OLAH_SAP` have no PLANT column, but each material form is made in one plant — YTD 2026 FG: LIQUID 100% J2, SEMISOLID 99% J4, POWDER 100% J1, form "J6" = J6. **Output's plant = the plant of the row's `MATERIAL_FORM_NAME`** (`OUTPUT_FORM_PLANT` / `OUTPUT_PLANT_SQL` in `lib/queries.ts`; a form not in the map → "(Not set)"). The plant filter, the Output per Plant donut, Metric Trend By plant and the AI plant drivers all use it, so they agree to the unit and add up to the card. The UI always says plant, never form (user decision 2026-11-02). Update the map if a form moves plant; replace it once the datamarts carry a plant. **Bulk Loss** still ignores the plant filter.
+**Output datamarts (since 2026-11-02):** `PRODUCTION_OUTPUT_FG_SAP` and `PRODUCTION_OUTPUT_OLAH_SAP` have no PLANT column, but each material form is made in one plant — YTD 2026 FG: LIQUID 100% J2, SEMISOLID 99% J4, POWDER 100% J1, form "J6" = J6. **Output's plant = the plant of the row's `MATERIAL_FORM_NAME`** (`OUTPUT_FORM_PLANT` / `OUTPUT_PLANT_SQL` in `lib/queries/`; a form not in the map → "(Not set)"). The plant filter, the Output per Plant donut, Metric Trend By plant and the AI plant drivers all use it, so they agree to the unit and add up to the card. The UI always says plant, never form (user decision 2026-11-02). Update the map if a form moves plant; replace it once the datamarts carry a plant. **Bulk Loss** still ignores the plant filter.
 
 ---
 
@@ -31,7 +31,7 @@ Filters persist to `localStorage` key `ct-filters`. All KPI cards and charts res
 | Variant | Formula | Source |
 |---|---|---|
 | **Gross Lead Time** | `AVG(DATEDIFF('minute', PO activity start, RECEIVE NDC activity stop)) / 1440` | `CT_MANUF_LEADTIME`, date column: `PO_FG_DONE_DATE` |
-| **Nett Lead Time** | per PO: first Weighing start → last Receive NDC stop, minus the WIP time in that window; `AVG / 1440` | Same table, every row type (`ltNettPerPoSql()` on `ltSplitSql()`; start = `NETT_START_AT_SQL`, `lib/leadTimeDefinition.ts`) |
+| **Nett Lead Time** | per PO: first Weighing start → last Receive NDC stop, minus the WIP time in that window; `AVG / 1440` | Same table, every row type (`ltNettPerPoSql()` on `ltSplitSql()`; start = `NETT_START_AT_SQL`, `lib/lead-time/leadTimeDefinition.ts`) |
 
 - Gross = total clock time including waiting.
 - Nett (user definition 2026-11-03) = first Weighing → last Receive NDC, **excluding all WIP**; WAITING inside production counts, PO (admin / release) is before the window. Processes: Weighing + Mixing + Filpac + Receive NDC. A PO without Weighing (~6% YTD) starts at its first activity that is neither PO nor WIP. Gross − Nett = PO + WIP (+ any time before Weighing).
@@ -44,7 +44,7 @@ Filters persist to `localStorage` key `ct-filters`. All KPI cards and charts res
 
 **Target:** ≤ 5 days (green), ≤ 15 days (amber), > 15 days (red).
 
-#### Lead Time basis — PO Created vs PO Released (`lib/leadTimeDefinition.ts`)
+#### Lead Time basis — PO Created vs PO Released (`lib/lead-time/leadTimeDefinition.ts`)
 
 A PO has two phases: **PO Created → PO Released** (administration / release) and **PO Released → Receive NDC**
 (manufacturing). Manufacturing measures lead time **from PO Released**, and the **13-day target
@@ -55,7 +55,7 @@ A PO has two phases: **PO Created → PO Released** (administration / release) a
 - **Hypothesis:** the single `ACTIVITY = 'PO'` row per PO (POSITION `PO`, sequence 1, NNVA) has `ACTIVITY_START` = created and
   `ACTIVITY_STOP` = released. It is internally consistent: Created → Released + Released → NDC = Created → NDC exactly.
 - All gross lead time SQL uses `LEAD_TIME_START_SQL` / `NDC_RECEIVED_AT_SQL` from that module (no inline copies).
-  `getLeadTimePhases()` in `lib/queries.ts` returns both phases side by side (not wired to the UI yet).
+  `getLeadTimePhases()` in `lib/queries/` returns both phases side by side (not wired to the UI yet).
 - Measured with the hypothesis (All Plant):
 
 | Period | Created → Released | Released → NDC | Created → NDC | POs > 13 d (Released basis) | POs > 13 d (Created basis) |
@@ -177,13 +177,13 @@ Three variants, all computed server-side:
 |---|---|---|---|
 | **E2E** | `CT_MANUF_E2E` | Per row `QTY_KEMAS / (UPSTREAM_LEADTIME_IN_HOUR × UPSTREAM_OPERATOR + DOWNSTREAM_LEADTIME_IN_HOUR × DOWNSTREAM_OPERATOR)`, then `AVG` over rows with qty > 0 and manhour > 0 (`E2E_ROW_SQL` / `E2E_VALID_SQL`; UNBOXING is outside the table's upstream / downstream) | pcs/mh |
 | **Downstream** | `CT_MANUF_KEMAS` | Per PO: `SUM(QTY_FG_GOOD) / (SUM(LEADTIME_IN_MINUTE)/60) / MAX(OPERATOR_COUNT)`, then `AVG` across POs | pcs/mh |
-| **Upstream** | `CT_MANUF_OLAH` | 3-level LOD aggregate (activity → position → SFG); see `lib/queries.ts` for full SQL | kg/mh |
+| **Upstream** | `CT_MANUF_OLAH` | 3-level LOD aggregate (activity → position → SFG); see `lib/queries/` for full SQL | kg/mh |
 | **Manhours** | `CT_MANUF_KEMAS` | `SUM(LEADTIME_IN_MINUTE / 60 × OPERATOR_COUNT)` | hours |
 | **Avg Operators** | `CT_MANUF_KEMAS` | `ROUND(AVG(OPERATOR_COUNT))` | operators |
 
 The dashboard card shows E2E productivity as the headline value, with Manhours and Avg Operators as sub-stats.
 
-**Overview card toggle — E2E · Mixing · Filpac** (`getStageProductivity()` in `lib/queries.ts`; sub-stat Upstream · Downstream stays on every view):
+**Overview card toggle — E2E · Mixing · Filpac** (`getStageProductivity()` in `lib/queries/`; sub-stat Upstream · Downstream stays on every view):
 
 | View | Table / filter | Formula | Unit | Date column |
 |---|---|---|---|---|
@@ -195,13 +195,13 @@ The dashboard card shows E2E productivity as the headline value, with Manhours a
 
 **Metric Trend (Overview)** follows the card toggle (since 2026-11-06): the same three formulas per week / month (`getTrendKPIByPlant()`, kpiType `productivity` / `upstream` / `downstream`). By plant = each unit's (SFG / activity) plant; "All plants" = all units pooled (Σ / Σ), so its last point equals the card.
 
-**E2E formula (since 2026-11-09):** recomputed from the `CT_MANUF_E2E` columns (row above) instead of the source's `E2E_PRODUCTIVITY`. Card, sparkline, Metric Trend, AI plant drivers and chat share `E2E_ROW_SQL` / `E2E_VALID_SQL` (`lib/queries.ts`). It stays a per-row average (a Σ qty / Σ manhour version was tried and reverted on 2026-11-09), so E2E is not volume-weighted like Mixing and Filpac.
+**E2E formula (since 2026-11-09):** recomputed from the `CT_MANUF_E2E` columns (row above) instead of the source's `E2E_PRODUCTIVITY`. Card, sparkline, Metric Trend, AI plant drivers and chat share `E2E_ROW_SQL` / `E2E_VALID_SQL` (`lib/queries/`). It stays a per-row average (a Σ qty / Σ manhour version was tried and reverted on 2026-11-09), so E2E is not volume-weighted like Mixing and Filpac.
 
 ---
 
 ## Alert Thresholds
 
-Defined in `lib/alerts.ts → THRESHOLDS`. Alerts auto-generate on data load; critical alerts are auto-sent to Microsoft Teams.
+Defined in `lib/kpi/alerts.ts → THRESHOLDS`. Alerts auto-generate on data load; critical alerts are auto-sent to Microsoft Teams.
 
 | KPI | Warning | Critical | Direction |
 |---|---|---|---|
@@ -216,7 +216,7 @@ Alert rules:
 - Alerts can be dismissed in the UI (undo available for 5 seconds).
 - Only `critical` severity alerts are auto-sent to Teams. Warning alerts show in the UI only.
 - Lead Time alerts are trend-based (% change). Yield and RFT/OEE alerts are absolute-value-based.
-- Lead Time comparison period: **not explicitly defined** — requires verification against `lib/alerts.ts` and `app/api/dashboard/kpi/route.ts` to confirm what the "previous period" is.
+- Lead Time comparison period: **not explicitly defined** — requires verification against `lib/kpi/alerts.ts` and `app/api/dashboard/kpi/route.ts` to confirm what the "previous period" is.
 
 ---
 
@@ -232,7 +232,7 @@ Used in the Lead Time page stage breakdown:
 
 Classification comes from `CT_MANUF_LEADTIME.ACTIVITY_CATEGORY` (values `VA` / `NNVA` / `UNVA`).
 
-**Lead Time page — Strategic KPI cards** (`getLeadTimeComposition()` in `lib/queries.ts`, served via `leadTime.composition` in `/api/dashboard/kpi`):
+**Lead Time page — Strategic KPI cards** (`getLeadTimeComposition()` in `lib/queries/`, served via `leadTime.composition` in `/api/dashboard/kpi`):
 
 | Card | Formula |
 |---|---|
@@ -243,7 +243,7 @@ Classification comes from `CT_MANUF_LEADTIME.ACTIVITY_CATEGORY` (values `VA` / `
 
 Date column `PO_FG_DONE_DATE`, plant filter applied. Trend = % change vs previous period.
 
-**Card color is fixed, not rule-based** (`components/dashboard/LeadTimeCategoryCard.tsx`): Value-Added = green, NNVA = amber, Waste = red, Potential Saving = green. No status pill, no target; trend arrow follows the sign of the change vs previous period. "% dari total" = category / (VA + NNVA + Waste); Potential Saving shows WIP as % of Waste. Sparkline = monthly average per category (`getLeadTimeCompositionMonthly()`, month of `PO_FG_DONE_DATE`). Activities run in parallel, so VA + NNVA + Waste can exceed Gross Lead Time — values are raw durations, not shares of lead time.
+**Card color is fixed, not rule-based** (`components/kpi-cards/LeadTimeCategoryCard.tsx`): Value-Added = green, NNVA = amber, Waste = red, Potential Saving = green. No status pill, no target; trend arrow follows the sign of the change vs previous period. "% dari total" = category / (VA + NNVA + Waste); Potential Saving shows WIP as % of Waste. Sparkline = monthly average per category (`getLeadTimeCompositionMonthly()`, month of `PO_FG_DONE_DATE`). Activities run in parallel, so VA + NNVA + Waste can exceed Gross Lead Time — values are raw durations, not shares of lead time.
 
 **Lead Time page — Strategic charts** (`/api/lead-time/charts`, cached 1 h, tag `kpi`):
 
@@ -254,11 +254,11 @@ Date column `PO_FG_DONE_DATE`, plant filter applied. Trend = % change vs previou
 | Lead time vs jumlah PO per SKU | `getLeadTimeBySku()`: per `PRODUCT_CODE`, X = `COUNT(DISTINCT PROCESS_ORDER_FG)`, Y = AVG gross lead time (days); only SKUs with fewer than 100 POs in the period (the former ≥10 lower bound was removed 2026-09-26) (info icon on the chart explains the limits) |
 | Top 10 SKU by lead time | `getLeadTimeTopSku()`: per PO gross lead time (PO start → RECEIVE NDC stop) + SUM(NET_LEADTIME) per `ACTIVITY_CATEGORY`; per `PRODUCT_CODE` with **≥5 POs**: AVG / P10 / P90 (`PERCENTILE_CONT`) of gross days, AVG VA / NNVA / UNVA. Top 10 by AVG gross. Composition view splits the average gross proportionally by the VA / NNVA / UNVA share (category sums overlap because activities run in parallel, often exceeding gross). Range view = P10–P90 with average marker |
 
-**Lead time per stage (Pareto)** — `getLeadTimeByStageCategory()`, component `components/dashboard/LeadTimeStageChart.tsx`:
+**Lead time per stage (Pareto)** — `getLeadTimeByStageCategory()`, component `components/lead-time/LeadTimeStageChart.tsx`:
 - Per `POSITION` × `ACTIVITY_CATEGORY` (VA / NNVA / UNVA): `SUM(NET_LEADTIME) / COUNT(DISTINCT PROCESS_ORDER_FG in period) / 1440` = days per PO, so bars add up to the average total per PO (≈ VA + NNVA + Waste of the cards).
 - WIP rows (`WIP AFTER <activity>`) are mapped to the stage of that activity. **Stage** view folds WIP into that stage (as UNVA); **Stage + WIP** view shows WIP as its own bar.
 - Category filter (UNVA / NNVA / VA / All) keeps only that segment and re-sorts. Bars sorted descending; line = cumulative % of the shown total (right axis).
-- Date `PO_FG_DONE_DATE`, plant filter applied. Stage display names: `lib/leadTimeStages.ts`.
+- Date `PO_FG_DONE_DATE`, plant filter applied. Stage display names: `lib/lead-time/leadTimeStages.ts`.
 
 The rest of the Lead Time page (Top/Bottom SKU tables, on-time trend, SKU Pareto, Tactical/Operational views) and `components/monitor/LeadTimeMonitor.tsx` still use static mock data.
 
@@ -285,7 +285,7 @@ UCL   = mean + 3 × stdev
 LCL   = max(0, mean - 3 × stdev)
 ```
 
-Per-plant limits are computed separately (`computePerPlantLimits` in `lib/chartConfig.ts`) and shown in the tooltip. Limits are hairline markers, no shaded band.
+Per-plant limits are computed separately (`computePerPlantLimits` in `lib/ui/chartConfig.ts`) and shown in the tooltip. Limits are hairline markers, no shaded band.
 
 **All Overview trend metrics are control charts** (since 2026-10-06), each with an Overall view (the API's exact "All plants" row per period — `GROUPING SETS ((WEEK, PLANT), (WEEK))` in `getTrendKPIByPlant()`) and a By plant view:
 
@@ -310,7 +310,6 @@ UCLᵢ   = min(100%, p̄ + 3 · σpᵢ · σz)  LCLᵢ = max(0, p̄ − 3 · σp
 
 nᵢ / lateᵢ come from `getTrendKPIByPlant()` (`N`, `LATE`; `KPI_VALUE` stays avg days) → `/api/dashboard/trends` `pointStats` → `laneyPLimits()` in `components/charts/StandardLine.tsx`. Gross basis = `LEAD_TIME_START_SQL` (PO Created). Classic p limits (σz = 1) are far too narrow with 20–300 POs per week: YTD to 27 Sep 2026 they flag 71 of 148 plant-weeks on the Created basis; Laney flags 2. On the Released basis (where the 13-day target is defined) classic flags 34 and Laney 10.
 
-Status legend in StackedBarChart: "In Control" (emerald), "Above UCL" (red), "Below LCL" (amber).
 
 ---
 
@@ -326,12 +325,12 @@ Status legend in StackedBarChart: "In Control" (emerald), "Above UCL" (red), "Be
 
 ## Lead Time On-Time % (Overview Tactical)
 
-Share of POs whose gross lead time (PO start → RECEIVE NDC stop) is ≤ 13 days, the Lead Time target used in the Tactical plant table. The start follows the Header basis toggle, which shows only in Tactical: PO Created (default) or PO Released (`basis` param on `/api/lead-time/stages`). The Overview Lead Time card is fixed to PO Created. Constant `LEAD_TIME_TARGET_DAYS` in `app/api/lead-time/stages/route.ts`; query `getLeadTimeByPlant()` in `lib/queries.ts`. Provisional: `CT_MANUF_LEADTIME` has no due-date column, so this is not a delivery on-time rate.
+Share of POs whose gross lead time (PO start → RECEIVE NDC stop) is ≤ 13 days, the Lead Time target used in the Tactical plant table. The start follows the Header basis toggle, which shows only in Tactical: PO Created (default) or PO Released (`basis` param on `/api/lead-time/stages`). The Overview Lead Time card is fixed to PO Created. Constant `LEAD_TIME_TARGET_DAYS` in `app/api/lead-time/stages/route.ts`; query `getLeadTimeByPlant()` in `lib/queries/`. Provisional: `CT_MANUF_LEADTIME` has no due-date column, so this is not a delivery on-time rate.
 
 
 ## Plant of a PO (lead time)
 
-A PO belongs to its **last plant**: the `PLANT` of its `CT_MANUF_LEADTIME` row with the highest `ACTIVITY_SEQUENCE` (latest `ACTIVITY_STOP` on ties) — normally the plant that did RECEIVE NDC. Applies to every lead time figure per plant and to the plant filter (`LT_TABLE` in `lib/queries.ts`). Decided 2026-10-13; before that, ~145 POs made in one plant and packed in another dropped out of per-plant lead time.
+A PO belongs to its **last plant**: the `PLANT` of its `CT_MANUF_LEADTIME` row with the highest `ACTIVITY_SEQUENCE` (latest `ACTIVITY_STOP` on ties) — normally the plant that did RECEIVE NDC. Applies to every lead time figure per plant and to the plant filter (`LT_TABLE` in `lib/queries/`). Decided 2026-10-13; before that, ~145 POs made in one plant and packed in another dropped out of per-plant lead time.
 
 
 ## Lead Time page filters and the process sunburst (2026-10-13)
@@ -342,7 +341,7 @@ A PO belongs to its **last plant**: the `PLANT` of its `CT_MANUF_LEADTIME` row w
 
 ## Lead time split per process (since 2026-11-02)
 
-One rule for the plant table ("Lead time breakdown per plant", Group Process and Process), the PO table, the sunburst, the Pareto, the box plot, the VA / NNVA / UNVA composition (Lead Time page card + Tactical donut) and the Top SKU split — `ltSplitSql()` in `lib/queries.ts`. Each follows Scope (PO Created / Released) and Basis (gross / nett):
+One rule for the plant table ("Lead time breakdown per plant", Group Process and Process), the PO table, the sunburst, the Pareto, the box plot, the VA / NNVA / UNVA composition (Lead Time page card + Tactical donut) and the Top SKU split — `ltSplitSql()` in `lib/queries/`. Each follows Scope (PO Created / Released) and Basis (gross / nett):
 
 - **Gross** — every minute of a PO's gross window (Scope start → RECEIVE NDC) belongs to exactly one activity row: the row that started last. Rows that run in parallel (UNBOX and FILPAC, many RECEIVE NDC pallets) hand the time over when the next one starts. All row types count (ACTUAL, WAITING, WIP). The process columns of a PO, a plant or the network add up to its gross lead time exactly.
 - **Nett** — the same hand-over rule inside the nett window (first Weighing → Receive NDC), PO and WIP rows left out (`NETT_MIN`). Nett per PO = the sum of its `NETT_MIN` (`ltNettPerPoSql()` / `ltNettJoin()`), so the columns add up to nett by construction. Every query that shows nett uses it — card, plant table, PO table, histogram, sunburst, Pareto, box plot, composition, Top SKU, scatter, line bubble, AI context and chat.
@@ -351,4 +350,4 @@ One rule for the plant table ("Lead time breakdown per plant", Group Process and
 
 Before 2026-11-02 the columns summed NET_LEADTIME of every row (incl. WAITING / WIP) and overlapping rows counted twice, e.g. J2 YTD: groups 24.93 d vs gross 15.75 d. Checked YTD: every plant, the network, the sunburst and all 21,913 POs add up exactly.
 
-- **Lead Time card note**: written by code (median, P25–P75, target, gap). An AI draft replaces it when available: the AI gets only the variables shown on the page (+ largest group process) and its text is accepted only if every number in it is one of those variables (`lib/leadTimeNote.ts`).
+- **Lead Time card note**: written by code (median, P25–P75, target, gap). An AI draft replaces it when available: the AI gets only the variables shown on the page (+ largest group process) and its text is accepted only if every number in it is one of those variables (`lib/lead-time/leadTimeNote.ts`).

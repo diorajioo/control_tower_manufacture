@@ -11,7 +11,7 @@
 Creative direction: "The Operations War Room." Dense but not cluttered. High-signal but not alarm-heavy. Color is signal, not decoration.
 
 ### Language
-All UI copy is **English** on every page (changed 2026-09-26 at the user's request; previously Bahasa Indonesia with English exceptions for the Sidebar and Lead Time page). `lib/i18n.tsx` keeps the `id` dictionary in code, but `I18nProvider` is fixed to English and the Settings → Display language picker is hidden. Alert messages, AI Summary / AI Risks prompts and Teams/email notification templates are English too.
+All UI copy is **English** on every page (changed 2026-09-26 at the user's request; previously Bahasa Indonesia with English exceptions for the Sidebar and Lead Time page). `lib/ui/i18n.tsx` keeps the `id` dictionary in code, but `I18nProvider` is fixed to English and the Settings → Display language picker is hidden. Alert messages, AI Summary / AI Risks prompts and Teams/email notification templates are English too.
 
 ### Font
 
@@ -113,7 +113,7 @@ Plant 4 → #10b981   Plant 5 → #8b5cf6   Plant 6 → #f97316
 └─────────┴────────────────────────────────┘
 ```
 
-### Sidebar (`components/dashboard/Sidebar.tsx`)
+### Sidebar (`components/layout/Sidebar.tsx`)
 - `w-56` (224px), white, `border-r border-slate-200`
 - Logo: `public/paragon-corp-white.e705509b.png` (white) on a 52px Paragon Blue block, same height as the Header top bar so both read as one blue strip
 - Labels in **English** (like all UI copy)
@@ -123,9 +123,9 @@ Plant 4 → #10b981   Plant 5 → #8b5cf6   Plant 6 → #f97316
 - Alert Center badge: active alert count from `computeAlerts()` on `/api/dashboard/kpi` (user's `ct-filters`); hidden when 0
 - Active state: `bg-[#E9EFF8] text-[#16305C]`, bold label; icons 15px, labels 13px
 - Inactivity logout: 15-minute idle timer
-- **Hide / show** (2026-10-13): button left of the logo. Only the menu collapses, **animated** (width 224 → 0, 200 ms `ease-out`; inner column stays 224 px so the menu slides instead of reflowing; stays mounted so the idle timer keeps running). The logo block (`SidebarBrand`, `components/dashboard/SidebarToggle.tsx`) is **one fixed element** top-left that never moves; the Sidebar keeps a 52 px navy spacer under it. State = `data-sidebar="collapsed"` on `<html>` (set before the first paint by an inline script in `app/layout.tsx`, switched by `setSidebarCollapsed()`, stored in localStorage `ct-sidebar-collapsed`). CSS in `globals.css`: `.ct-sidebar` width and `.ct-topbar-row` (Header top bar) left padding animate with the same duration and easing, so the top bar content stays still while the content below widens; `.ct-topbar-pad` gives Settings (no Header) 52 px of room under the logo; `.ct-icon-*` swaps the button icon. Reduced motion → no transition. Every page with `<Header>` must also render `<Sidebar>` (it owns the logo block).
+- **Hide / show** (2026-10-13): button left of the logo. Only the menu collapses, **animated** (width 224 → 0, 200 ms `ease-out`; inner column stays 224 px so the menu slides instead of reflowing; stays mounted so the idle timer keeps running). The logo block (`SidebarBrand`, `components/layout/SidebarToggle.tsx`) is **one fixed element** top-left that never moves; the Sidebar keeps a 52 px navy spacer under it. State = `data-sidebar="collapsed"` on `<html>` (set before the first paint by an inline script in `app/layout.tsx`, switched by `setSidebarCollapsed()`, stored in localStorage `ct-sidebar-collapsed`). CSS in `globals.css`: `.ct-sidebar` width and `.ct-topbar-row` (Header top bar) left padding animate with the same duration and easing, so the top bar content stays still while the content below widens; `.ct-topbar-pad` gives Settings (no Header) 52 px of room under the logo; `.ct-icon-*` swaps the button icon. Reduced motion → no transition. Every page with `<Header>` must also render `<Sidebar>` (it owns the logo block).
 
-### Header (`components/dashboard/Header.tsx`)
+### Header (`components/layout/Header.tsx`)
 - **Live indicator** (top bar, right of the clock): two lines in a `bg-white/10` box with a green dot — **"Last sync"** (11.5px bold white) over the elapsed time "14m 32s ago" (9.5px `white/60`) — counts up every second from the last data load (`MAX(LOAD_TIMESTAMP)` of CT_MANUF_LEADTIME via `/api/dashboard/etl`, cached 5 min; `ETL_BATCH_TIMESTAMP` is date-only). Re-read after every refresh; hover shows the exact load time (WIB) and the hourly auto-refresh countdown. Words from i18n (`header_data_updated`, `header_ago`). No timestamp → old "Live mm:ss" countdown.
 - Top bar: fixed 52px, `bg-[#1E4076]`; controls use white-on-blue (`text-white/85`, `border-white/25`, `hover:bg-white/10`)
 - Left: brand text "MANUFACTURING CONTROL TOWER" (`text-[13px] font-medium text-white/70 uppercase tracking-[0.07em]`)
@@ -143,7 +143,7 @@ The view toggle only renders when `views` prop has 2+ items. On `/dashboard`, St
 
 ### KPI Card standard (2026-10-14)
 
-**Every KPI card follows this anatomy.** Components: `RegularKPICard` (generic), `LeadTimeKPICard`, `OutputKPICard` (Overview Strategic + Strategic Monitor), all built from the shared blocks in `components/ui/KpiCardParts.tsx` (`KpiLabel`, `KpiTargetLine`, `StatusPill`, `KpiPriorLine`, `KpiSparkline`, `KpiFooter`). `LiteKPICard` / `LeadTimeCategoryCard` (Lead Time page) keep the older layout. When you add a KPI, use `RegularKPICard` unless the KPI needs its own toggles in the card. Layout changed 2026-10-14 at the user's request (reference card: Output).
+**Every KPI card follows this anatomy.** Components: `RegularKPICard` (generic), `LeadTimeKPICard`, `OutputKPICard` (Overview Strategic + Strategic Monitor), all built from the shared blocks in `components/kpi-cards/KpiCardParts.tsx` (`KpiLabel`, `KpiTargetLine`, `StatusPill`, `KpiPriorLine`, `KpiSparkline`, `KpiFooter`). `LiteKPICard` / `LeadTimeCategoryCard` (Lead Time page) keep the older layout. When you add a KPI, use `RegularKPICard` unless the KPI needs its own toggles in the card. Layout changed 2026-10-14 at the user's request (reference card: Output).
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -177,35 +177,35 @@ The view toggle only renders when `views` prop has 2+ items. On `/dashboard`, St
 | Wrapper | always inside `<KpiHighlightTarget id>` (see Interactions) |
 | Loading | `SkeletonCard`, same height as the card |
 
-Legacy, not rendered anywhere: `components/dashboard/KPICard.tsx` (5px accent bar, count-up animation, refresh flash) and the old inline "Hero OEE Card". Do not use them for new work.
+Removed 2026-12-07 (rendered nowhere): the legacy `KPICard.tsx` (5px accent bar, count-up animation, refresh flash). The old inline "Hero OEE Card" is not rendered either. New KPI cards use `RegularKPICard`.
 
-### AISummary (`components/dashboard/AISummary.tsx`)
+### AISummary (`components/overview/AISummary.tsx`)
 - Paragon Blue card (`bg-[#1E4076] rounded-lg`, since 2026-10-06 at the user's request) — the summary is not a KPI health signal, so the shell color is allowed here
 - Label "AI SUMMARY" `10.5px` bold uppercase `text-white/70` (no chip, no shadow)
 - Body text: `13px text-white leading-relaxed`; age `text-white/60`; Refresh `text-white/85`, hover `bg-white/15`
 - Clickable KPI numbers: bold white with `decoration-white/50` underline, white focus ring
 - Skeleton bars `bg-white/20`; "truncated" note `#FFE38A`; error text white with icon
 
-### KpiOneLiner (`components/ui/KpiOneLiner.tsx`)
+### KpiOneLiner (`components/kpi-cards/KpiOneLiner.tsx`)
 - One-line AI insight per data KPI card (Lead Time, Output, Productivity E2E), its own bar right below the prior-period row (above the footer), full card width
 - `bg #EEF4FB`, radius 6, padding 5×8 (scaled in compact cards); "AI" tag 9px bold `#1E4076`; text 11px `#16305C`, one line with ellipsis, full text in `title`
 - Comes from the same model call as the AI Summary (`[[CARDS]]` block); nothing is rendered while the summary loads, on error, or when the model gave no line for that KPI
 
-### AlertPanel (`components/dashboard/AlertPanel.tsx`)
+### AlertPanel (`components/overview/AlertPanel.tsx`)
 - Critical row: `bg-[#FFEDEF] border-l-4 border-l-[#E6001C]`
 - Warning row: `bg-[#FFFBE4] border-l-4 border-l-[#D1A400]`
 - Dismiss with undo (5s countdown)
 
 ### Standard Line Chart (`components/charts/StandardLine.tsx`) — the line chart standard
 
-**Every line chart — trend charts and KPI-card sparklines — follows this spec** (same role as TONES for KPI cards). Code wins over this text if they ever differ; update this section with the code. Reference implementations: `components/dashboard/LeadTimeTrendChart.tsx` (cleanest full example), Overview `components/dashboard/TrendChart.tsx` (adds SPC).
+**Every line chart — trend charts and KPI-card sparklines — follows this spec** (same role as TONES for KPI cards). Code wins over this text if they ever differ; update this section with the code. Reference implementations: `components/lead-time/LeadTimeTrendChart.tsx` (cleanest full example), Overview `components/overview/TrendChart.tsx` (adds SPC).
 
 #### 1. Building blocks (never re-implement)
 | Piece | Module | Role |
 |---|---|---|
 | `LineChartCard` | `StandardLine.tsx` | Card shell: label, loading spinner, `actions` slot, unit pill, plot area, legend slot, empty state |
 | `LINE_DEFAULTS` / `LINE_THEME` | `StandardLine.tsx` | Spread first into every `<ResponsiveLine>`; chart-specific props after |
-| `seriesColor()` · `SERIES_TOTAL_COLOR` · `SERIES_OVERFLOW_COLOR` | `StandardLine.tsx`, `lib/chartConfig.ts` | Series colours |
+| `seriesColor()` · `SERIES_TOTAL_COLOR` · `SERIES_OVERFLOW_COLOR` | `StandardLine.tsx`, `lib/ui/chartConfig.ts` | Series colours |
 | `isolatedColor()` · `makeActiveLineLayer()` | `StandardLine.tsx` | Legend-hover isolation |
 | `makeActivePointsLayer()` | `StandardLine.tsx` | The single hover point |
 | `LineTooltip` · `rowsAtX()` · `TOOLTIP_COLORS` | `StandardLine.tsx` | Tooltip — for every chart type |
@@ -220,7 +220,7 @@ Legacy, not rendered anywhere: `components/dashboard/KPICard.tsx` (5px accent ba
 | Style | Minimal: no axis domain lines, no axis titles, no vertical grid; dashed horizontal hairline grid `#eef0f3` (`3 4`), 4 y-ticks |
 | Line | `curve="linear"`, 2px, no resting points (`LINE_DEFAULTS`). Trend charts and sparklines both use linear |
 | Ticks | `#a0a6b1` 10px tabular; y-ticks integers (compact, e.g. `8.29M`, for large values); point x-scale, auto y-scale (% metrics clamped 0–100) |
-| Colours | `SERIES_COLORS` (`lib/chartConfig.ts`) in **fixed entity order, never by rank**: `#3b82f6` `#f59e0b` `#ef4444` `#10b981` `#8b5cf6` `#f97316` `#06b6d4` `#db2777`; 9th+ series → `SERIES_OVERFLOW_COLOR` `#98a2b3`; aggregate ("Total", "All plants") → Paragon Blue `#1E4076` (never black). `PLANT_COLORS` = first 6 |
+| Colours | `SERIES_COLORS` (`lib/ui/chartConfig.ts`) in **fixed entity order, never by rank**: `#3b82f6` `#f59e0b` `#ef4444` `#10b981` `#8b5cf6` `#f97316` `#06b6d4` `#db2777`; 9th+ series → `SERIES_OVERFLOW_COLOR` `#98a2b3`; aggregate ("Total", "All plants") → Paragon Blue `#1E4076` (never black). `PLANT_COLORS` = first 6 |
 | Weekly / Monthly | `ToggleSelect` dropdown with `GRAIN_OPTIONS` in the card header, left of the unit pill (every trend chart since 2026-10-14; Quarterly planned — add it to `GRAIN_OPTIONS` + `DATE_TRUNC('quarter')` later). **Overview / Monitor `TrendChart`**: metric and grain are `ToggleSelect` dropdowns (`components/ui/ToggleSelect.tsx` — filter field standard: same box and menu as the Header filter dropdowns (`FIELD` / `FIELD_ON` / `MENU*` in `FilterField.tsx`), no label above, 28px high) in one header row: Metric ▾ · Overall / By plant · Weekly ▾ · unit pill (unit only); the metric pill row is gone. Weekly axis = even ISO weeks (`evenWeekTicks()`: `W2, W4…`, every 4th when > 26); Monthly axis = every month (`Jan`, or `Jan 25` when the range spans years). Monthly is **re-queried** with `grain=month` (`DATE_TRUNC('month')` in SQL) — never averaged from weekly points |
 
 #### 3. Card
@@ -277,21 +277,18 @@ Any change of what a chart shows (toggle, drill-down, unit, new data) has a shor
 | Composition / progress bars | `width` transition 300 ms ease-out |
 Reduced motion → no animation. Hover never triggers these.
 
-### TrendChart + StackedBarChart
-Both charts share a KPI selector — changing selection in one updates the other. This is a deliberate design decision (Tableau parity).
+### TrendChart
+(The StackedBarChart that once shared its KPI selector was rendered nowhere and was removed 2026-12-07.)
 
 **TrendChart:** Line chart per plant, styled entirely by the Standard Line Chart module above (theme, tooltip, legend below the plot). X-axis: even ISO week numbers only (W2, W4...). SPC UCL/Mean/LCL as hairline markers + tooltip sub-line (no shaded band); Lead Time = Laney P′ chart of % PO > 13 days (see SPC row above). Legend hover isolates a plant even when the parent does not track hover.
 
-**StackedBarChart** still uses its own Nivo bar theme (not covered by the line standard).
-
-**StackedBarChart:** Bar per plant, status legend (In Control / Above UCL / Below LCL).
 
 ---
 
 ### Lead Time page — sunburst + Lead Time Distribution (2026-10-14)
 
-- **Sunburst** (`components/leadtime/ProcessSunburst.tsx`): each slice shows its time + unit when it is wide enough for the text (back at the user's request 2026-11-03; also in the hover tooltip and the list on the right); the centre is empty — no total, it read as a second average next to the Lead Time card (user request 2026-11-03); zoomed into a group it shows the group name and "‹ back".
-- **Lead Time Distribution** (`components/leadtime/LeadTimeBoxPlot.tsx`, look matched to the user's reference):
+- **Sunburst** (`components/lead-time/ProcessSunburst.tsx`): each slice shows its time + unit when it is wide enough for the text (back at the user's request 2026-11-03; also in the hover tooltip and the list on the right); the centre is empty — no total, it read as a second average next to the Lead Time card (user request 2026-11-03); zoomed into a group it shows the group name and "‹ back".
+- **Lead Time Distribution** (`components/lead-time/LeadTimeBoxPlot.tsx`, look matched to the user's reference):
   - Chart: box = IQR P25–P75, fill `#D9E0EA`, navy `#1E4076` 1.25px outline; median = short navy dash (2px); whisker Min → **P90** (1px `#A9B4C4`, cap at P90); log-like y axis (symlog, 1-2-5 ticks) with title "Lead time (days|hours)"; stage labels slanted −30°; hovered column = amber band `#FDF1DC`. Legend: Min to P90 · IQR (P25–P75) · Median (· Focus when not Median). Focus ≠ Median → dashed amber line on each box.
   - Controls: Focus ▾ (FilterField style; sorts Pareto, outlined in the tooltip) · Pareto / Process order toggle.
   - Table "Lead time statistics (unit)": navy header 9.5px, label column navy text; rows Minimum · Percentile 25 · **Median (bold)** · Mean · Percentile 75 · Maximum (red) · PO count (muted); values without unit, centred; **columns aligned with the boxes** (table `table-layout: fixed`, label column 104px = chart left margin, right padding 16px = chart right margin, one equal column per chart slot); hovering a column in the chart or table tints that column `#FEF6E7` and gives its header an amber underline. Focus row = amber dot next to the label.
@@ -326,7 +323,7 @@ Monitor mode (`/monitor`) is a fullscreen page with a dark bottom navigation bar
 | Filter change | Immediate re-fetch, KPI values animate count-up |
 | Data refresh | Flash `#1E4076` overlay 0.9s, values re-animate |
 | Alert dismiss | Row slides out, undo toast appears for 5s |
-| KPI number in AI Summary / `[kpi:ID]` chip in chat | `highlightKpi(id)` → that card gets a thin outline (`1px rgba(30,64,118,.35)`) + soft shadow and scrolls into view; all other KPI cards fade to 35% opacity (200ms ease-out). Same click again, click elsewhere or Esc clears (`components/ui/KpiHighlight.tsx`) |
+| KPI number in AI Summary / `[kpi:ID]` chip in chat | `highlightKpi(id)` → that card gets a thin outline (`1px rgba(30,64,118,.35)`) + soft shadow and scrolls into view; all other KPI cards fade to 35% opacity (200ms ease-out). Same click again, click elsewhere or Esc clears (`components/kpi-cards/KpiHighlight.tsx`) |
 | Monitor button | `router.push('/monitor?page=...')` (fullscreen page) |
 | Escape in fullscreen | `fullscreenchange` event → `router.back()` |
 | 15min idle | Auto-logout → `/login` |

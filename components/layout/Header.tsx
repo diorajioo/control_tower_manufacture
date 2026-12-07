@@ -36,7 +36,7 @@ import type { KPIAlert } from "@/lib/kpi/alerts";
 
 const REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 
-// Presets count in production days (07:00 → 07:00 WIB, lib/productionDay.ts): before 07:00 "today" is still yesterday.
+// Presets count in production days (07:00 → 07:00 WIB, lib/kpi/productionDay.ts): before 07:00 "today" is still yesterday.
 function today() { return prodToday(); }
 function daysAgo(n: number) { return ymd(prodDay(-n)); }
 function firstOfMonth() { const d = prodDay(); d.setUTCDate(1); return ymd(d); }

@@ -1,5 +1,5 @@
 // Self-check for the sign-in redirect guard on the shared host (lib/basePath.ts → safeRedirect).
-//   npx tsx scripts/check-base-path.ts
+//   npx tsx scripts/checks/check-base-path.ts
 import assert from "node:assert/strict";
 
 // BASE_PATH is read when the module loads, so set it before the import.

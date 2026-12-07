@@ -51,7 +51,7 @@ function stageProd(cur: PromiseSettledResult<StageRows>, prev: PromiseSettledRes
   };
 }
 
-// Per-plant rows for the AI one-liner causes (lib/kpiNarrative.ts). prev* stays null when the prior
+// Per-plant rows for the AI one-liner causes (lib/ai/kpiNarrative.ts). prev* stays null when the prior
 // period has no rows (the CT tables start in 2026), so the narrative falls back to level shares.
 type PlantDrivers = Awaited<ReturnType<typeof getPlantDrivers>> | null;
 function plantFg(cur: PlantDrivers, prev: PlantDrivers) {

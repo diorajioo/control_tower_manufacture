@@ -36,70 +36,55 @@ flowchart LR
 ## Directory Structure
 
 ```
-app/
-├── layout.tsx                      # Root layout (Lato font, global CSS)
-├── page.tsx                        # Root redirect (→ /dashboard or /login)
-├── globals.css                     # Lato font import, body styles, scrollbar
-├── providers.tsx                   # NextAuth SessionProvider wrapper
-├── login/page.tsx                  # Login page
-├── dashboard/
-│   ├── page.tsx                    # Strategic view — main KPI dashboard
-│   └── settings/page.tsx           # Settings page
-├── lead-time/page.tsx              # Lead Time page: filter card + Analysis / Pareto / Ranking tabs (real data)
-├── monitor/page.tsx                # Fullscreen monitor mode
-└── api/
-    ├── auth/[...nextauth]/route.ts # NextAuth handler
-    ├── auth/teams/token/route.ts   # Teams OAuth token refresh
-    ├── cache/revalidate/route.ts   # Cache invalidation endpoint
-    ├── chat/route.ts               # AI Analyst chat (streaming)
-    ├── dashboard/
-    │   ├── kpi/route.ts            # KPI card data (1h cached)
-    │   ├── trends/route.ts         # Chart trend data (1h cached)
-    │   ├── plants/route.ts         # Plant dropdown options
-    │   ├── summary/route.ts        # AI Summary (5h cached)
-    │   └── debug/route.ts          # Debug endpoint (blocked in production)
-    ├── notifications/
-    │   ├── teams/route.ts          # Teams alert sender
-    │   └── test/route.ts           # Test notification endpoint
-    └── settings/teams/route.ts     # Teams settings persistence
+app/                                # Next.js routes (URLs) — pages + API, nothing else
+├── layout.tsx · page.tsx · providers.tsx · globals.css · icon.tsx
+├── login/ · dashboard/ (+ settings/) · lead-time/ · output/ · monitor/   # pages
+├── healthz/route.ts                # GET /healthz (platform health check, no DB)
+└── api/                            # route handlers, grouped by the URL they serve
+    ├── dashboard/                  # kpi, trends, plants, etl, summary, output-*
+    ├── lead-time/                  # analysis, charts, distribution, lines, note, options, po-list, scatter, stages, trend
+    ├── output/po-list/ · risk-score/ · chat/ · ai-risks/
+    ├── notifications/ · settings/ · cron/notifications/ · cache/revalidate/
+    └── auth/[...nextauth]/         # NextAuth (callback /api/auth/callback/azure-ad)
 
-components/
-├── dashboard/
-│   ├── Header.tsx                  # Universal header — nav, filters, bell, monitor button
-│   ├── Sidebar.tsx                 # Sidebar nav + auto-logout
-│   ├── KPICard.tsx                 # KPI card with accent bar, animated value, tooltip
-│   ├── AISummary.tsx               # AI Summary strip (Paragon Blue card) + publishes KPI card one-liners
-│   ├── AlertPanel.tsx              # Alert rows with dismiss/undo
-│   ├── TrendChart.tsx              # Nivo line chart with SPC limits
-│   ├── StackedBarChart.tsx         # Nivo bar chart KPI by plant
-│   ├── FloatingChat.tsx            # Floating AI Analyst chatbot UI
-│   ├── FilterPanel.tsx             # Filter panel (unused externally — integrated in Header)
-│   ├── SecurityOverlay.tsx         # Screen-lock overlay (idle security)
-│   └── SkeletonCard.tsx            # Loading skeleton
-└── monitor/
-    ├── StrategicMonitor.tsx        # Strategic monitor layout (self-fetching from Snowflake)
-    └── LeadTimeMonitor.tsx         # Lead Time monitor layout (static mock data)
+components/                         # React components, one folder per feature
+├── layout/                         # Header, Sidebar, SidebarToggle, SecurityOverlay, SkeletonCard
+├── overview/                       # Overview page: AISummary, AIRisksPanel, AlertPanel, TrendChart, TacticalView
+├── kpi-cards/                      # RegularKPICard, LeadTimeKPICard, OutputKPICard, LiteKPICard, LeadTimeCategoryCard
+│                                   #   + KpiCardParts (card anatomy), KpiOneLiner, KpiHighlight
+├── lead-time/                      # every Lead Time visual (page, Tactical, Monitor): charts, tables, histogram,
+│                                   #   box plot, sunburst, filter card, gauge bar
+├── output/                         # OutputMixRow, outputPick (Output page + Tactical Output)
+├── chat/                           # FloatingChat (every page)
+├── monitor/                        # StrategicMonitor, LeadTimeMonitor
+├── charts/                         # StandardLine + LineDraw — the line chart standard
+├── ui/                             # shared controls: ToggleSelect, FilterField, SegmentedToggle, Fade, tooltips, …
+└── analytics/                      # AnalyticsBoot (OpenPanel)
 
-lib/
-├── queries.ts                      # All Snowflake SQL queries
-├── snowflake.ts                    # Snowflake SDK connection pool
-├── alerts.ts                       # Alert threshold logic
-├── chartConfig.ts                  # PLANT_COLORS, KPI_OPTIONS, SPC formulas
-├── auth.ts                         # NextAuth config + Azure AD
-├── ai-models.ts                    # Groq model registry + fallback logic
-├── ai-provider.ts                  # AI SDK provider abstraction
-├── agent-router.ts                 # Complexity classifier → model selector
-├── diagnostic-prompt.ts            # Dynamic system prompt builder
-├── chat-history.ts                 # Chat session history (localStorage)
-├── graph/teams.ts                  # Teams Graph API (send DM with Adaptive Card attachment)
-├── alerts/teams.ts                 # Teams alert card (buildAlertCard) + AI narrative + legacy webhook
-├── kpiData.ts                      # KPI snapshot + cache behind /api/dashboard/kpi (also read by Teams alerts)
-├── notifications/                  # Teams store (Blob / file), schedule math, delivery (runner + interactive)
-├── email.ts                        # Resend email integration
-├── settings.ts                     # Settings persistence
-├── types.ts                        # Shared TypeScript types
-├── i18n.ts                         # Translation keys (id + en dicts; provider fixed to English)
-└── utils.ts                        # formatThousands, cn()
+lib/                                # server + shared logic, one folder per area
+├── db.ts                           # executeQuery — the only entry to the warehouse (DATA_SOURCE)
+├── basePath.ts                     # withBase(), auth cookie names (platform rule: every root-relative URL)
+├── warehouse/                      # snowflake.ts, clickhouse.ts, clickhouseDialect.ts (Snowflake SQL → ClickHouse)
+├── queries/                        # every SQL query; import from "@/lib/queries" (index.ts re-exports)
+│   ├── leadTime.ts · leadTimePage.ts · output.ts · productivity.ts · quality.ts · trends.ts · meta.ts
+│   └── shared.ts · outputRows.ts   # internal helpers (filters, LT_TABLE, plant/date/split rules, Output rows)
+├── lead-time/                      # leadTimeDefinition (start/end/target), leadTimeFilters, leadTimeStages, leadTimeNote
+├── output/                         # outputSel (Output cross-filter)
+├── kpi/                            # kpiData (KPI snapshot + cache), alerts (thresholds), productionDay (07:00 WIB day)
+├── ai/                             # ai-provider, ai-models, agent-router, aiComplete, aiScope, deepseek,
+│                                   #   diagnostic-prompt, kpiNarrative
+├── notifications/                  # Teams: run, schedule, store, settings, teamsCard (cards), graphTeams (Graph API), email
+├── auth/                           # auth (NextAuth options), access (access list), serverAdmin, senderMarker
+├── risk-score/                     # riskScore (model in models/risk-score/model.json)
+├── analytics/events.ts             # OpenPanel events (apply-event-tracking skill — keep this path)
+└── ui/                             # chartConfig, i18n, utils (client helpers)
+
+scripts/                            # run with npx tsx <path>
+├── checks/                         # check-clickhouse-sql (run after every query change), check-base-path, check-session
+├── dev/                            # test-kpi, test-queries, test-alerts, compare-data-sources, compare-datasources,
+│                                   #   validate-backtest-data
+├── risk-score/                     # extract + train the risk model
+└── presentation/                   # export-presentation(-id)
 ```
 
 ## API Routes
@@ -112,7 +97,7 @@ lib/
 | `/api/lead-time/lines` | GET | Required | 1h | Lead Time page Analysis tab: process time per line × SKU (`getLeadTimeByLineSku`): rows `[line, sku, poCount, Σ span days, Σ RELEASE_QTY]` + `skus` names; `lineActivity=mixing\|filpac` (not `activity` — that is the ACTIVITY dimension filter) + dimension filters. The browser aggregates per line for the bubble chart |
 | `/api/lead-time/po-list` | GET | Required | 1h | Lead Time page Analysis tab: one row per PO under the distribution histogram (`getLeadTimePoList`, same population as `/api/lead-time/distribution`): gross, nett and the 6 process-group times for `metric=gross\|nett`. Compact payload (arrays + `skus` name map, ≈1.6 MB for 20k POs) to stay under the 2 MB data-cache entry limit. `basis=created\|released` + dimension filters |
 | `/api/lead-time/analysis` | GET | Required | 1h | Lead Time page Analysis tab: gross + nett stats per PO (avg, median, P25, P75, max, vs prior period), weekly series, composition, time per activity (gross span / nett). `scope=created\|released` + dimension filters |
-| `/api/lead-time/note` | POST | Required | 1h | AI draft of the Lead Time card note from the variables the page shows; null unless every number in it is one of them (`lib/leadTimeNote.ts`) |
+| `/api/lead-time/note` | POST | Required | 1h | AI draft of the Lead Time card note from the variables the page shows; null unless every number in it is one of them (`lib/lead-time/leadTimeNote.ts`) |
 | `/api/lead-time/options` | GET | Required | 1h | Dropdown values for the Lead Time filters (period + plant) |
 | `/api/lead-time/trend` | GET | Required | 1h | Lead Time Trend (total + per POSITION) at `grain=week\|month` — used when the chart is switched to Monthly |
 | `/api/dashboard/output-mix` | GET | Required | — | Tactical Output: FG released per `dim=brand\|variant\|su_group` (treemap) + top 10 SKU by released qty (`getOutputMix()`) |
@@ -147,7 +132,7 @@ User opens /dashboard
 1. User visits `/` → middleware checks session → redirects to `/login` if unauthenticated.
 2. Login page: Azure AD OAuth2 via NextAuth.js. User authenticates with corporate Microsoft account.
 3. Session stored in an encrypted JWT cookie with identity only (no Microsoft tokens — they overflowed the ingress's response-header buffer); it lasts 7 days.
-4. Settings → Teams → Connect sets a short-lived marker cookie and signs in again; the callback stores that sign-in's refresh token as the Teams sender, server-side (`lib/auth.ts`).
+4. Settings → Teams → Connect sets a short-lived marker cookie and signs in again; the callback stores that sign-in's refresh token as the Teams sender, server-side (`lib/auth/auth.ts`).
 5. Every API route verifies session before touching Snowflake.
 
 ## Monitor Mode Architecture
@@ -170,7 +155,7 @@ Lead Time "monitor" button → router.push('/monitor?page=lead-time')
 
 ## Caching Strategy
 
-Two cached wrapper functions in `lib/kpiData.ts` (`getKpiSnapshot()`; the route only parses params):
+Two cached wrapper functions in `lib/kpi/kpiData.ts` (`getKpiSnapshot()`; the route only parses params):
 - `fetchByPeriod`: keyed by `plant + preset period` — all requests for the same plant+period hit the same cache entry.
 - `fetchByDates`: keyed by `plant + startDate + endDate` — custom date ranges.
 
@@ -182,7 +167,7 @@ Cache is in-memory per server instance (not shared across Vercel edge nodes with
 
 ### Providers
 
-Two AI providers are supported. Provider is determined per-model via `lib/ai-models.ts → getProviderForModel()`.
+Two AI providers are supported. Provider is determined per-model via `lib/ai/ai-models.ts → getProviderForModel()`.
 
 | Provider | SDK | Base URL | Purpose |
 |---|---|---|---|
@@ -190,7 +175,7 @@ Two AI providers are supported. Provider is determined per-model via `lib/ai-mod
 | **Groq** (fallback + additional) | `groq-sdk` | Groq default | Summary fallback, additional chat models |
 
 DeepSeek uses the OpenAI-compatible API. The `openai` SDK is configured with `baseURL: "https://api.deepseek.com/v1"`.
-Client factory: `lib/ai-provider.ts → getClientForModel(modelId)`.
+Client factory: `lib/ai/ai-provider.ts → getClientForModel(modelId)`.
 
 ### AI Summary (`/api/dashboard/summary`)
 
@@ -198,11 +183,11 @@ Generates a 3-sentence executive summary of current KPI state. Cached 5 hours in
 
 Inputs: Lead Time (gross/nett), Output (bulk + FG), E2E Productivity, and their MoM trends.
 
-Output: the paragraph, then a `[[CARDS]]` line and one `leadtime: / output: / productivity:` one-liner each (≤ 14 words) that states a cause, not the card's own numbers — taken from the "Card causes" lines `cardCauses()` (`lib/kpiNarrative.ts`) computes: largest stage and its share of gross lead time; the plant driving the Released FG / E2E change (`getPlantDrivers()`, `output.plantDrivers` / `productivity.plantDrivers` in `/api/dashboard/kpi`, All Plant only). `AISummary.tsx` shows only the paragraph and publishes the one-liners to the KPI cards through `components/ui/KpiOneLiner.tsx` (one call, one cache — `ai_summary_*_v6`).
+Output: the paragraph, then a `[[CARDS]]` line and one `leadtime: / output: / productivity:` one-liner each (≤ 14 words) that states a cause, not the card's own numbers — taken from the "Card causes" lines `cardCauses()` (`lib/ai/kpiNarrative.ts`) computes: largest stage and its share of gross lead time; the plant driving the Released FG / E2E change (`getPlantDrivers()`, `output.plantDrivers` / `productivity.plantDrivers` in `/api/dashboard/kpi`, All Plant only). `AISummary.tsx` shows only the paragraph and publishes the one-liners to the KPI cards through `components/kpi-cards/KpiOneLiner.tsx` (one call, one cache — `ai_summary_*_v6`).
 
-**AI narrative (`lib/kpiNarrative.ts`):** Summary, AI Risks and Chat get the same compact KPI context (`buildKpiContext`: lead time gross/nett + composition + top 3 stages, output FG/bulk, productivity E2E/upstream/downstream, all with trends) plus computed direction **Signals**, a KPI relationship map and narrative rules (cause → effect, only link KPIs whose directions fit, no assumed data). Summary = 3 sentences: what happened → why / link → so what + action. Chat gets the full `kpi` object from Overview and a `lead_time_by_stage` tool.
+**AI narrative (`lib/ai/kpiNarrative.ts`):** Summary, AI Risks and Chat get the same compact KPI context (`buildKpiContext`: lead time gross/nett + composition + top 3 stages, output FG/bulk, productivity E2E/upstream/downstream, all with trends) plus computed direction **Signals**, a KPI relationship map and narrative rules (cause → effect, only link KPIs whose directions fit, no assumed data). Summary = 3 sentences: what happened → why / link → so what + action. Chat gets the full `kpi` object from Overview and a `lead_time_by_stage` tool.
 
-**AI scope (`lib/aiScope.ts`):** every AI feature — Summary, AI Risks, Chat (tool `kpi_type` enums + system prompt) and alerts (incl. Teams DMs) — only covers metrics whose data is shown on a page: Lead Time, Output, Productivity. OEE / OPE, Pack Loss, Energy (`CT_MANUF_KEMAS` not ready) and Bulk Loss / RFT (no card) are excluded; widen the lists there when their cards go live.
+**AI scope (`lib/ai/aiScope.ts`):** every AI feature — Summary, AI Risks, Chat (tool `kpi_type` enums + system prompt) and alerts (incl. Teams DMs) — only covers metrics whose data is shown on a page: Lead Time, Output, Productivity. OEE / OPE, Pack Loss, Energy (`CT_MANUF_KEMAS` not ready) and Bulk Loss / RFT (no card) are excluded; widen the lists there when their cards go live.
 
 **Summary model priority (fool-proof, fast, low token cost):**
 1. `deepseek-chat` — DeepSeek V4, primary (fastest, lowest cost, `max_tokens: 600`)
@@ -216,7 +201,7 @@ Streaming chat with tool use. Two tools available:
 - `get_kpi_data` — runs one of 10 KPI queries against Snowflake
 - `get_weekly_trend` — runs one of 8 trend queries
 
-System prompt is built dynamically by `lib/diagnostic-prompt.ts`:
+System prompt is built dynamically by `lib/ai/diagnostic-prompt.ts`:
 - Active filters (plant, period, dates)
 - Live KPI snapshot (actual values + ⚠/✓ vs target flags)
 - Active alerts
@@ -228,11 +213,11 @@ System prompt is built dynamically by `lib/diagnostic-prompt.ts`:
 4. NARROW — use user's answer to narrow down
 5. RECOMMEND — give concrete recommendation only after hypothesis is validated
 
-**Agent router** (`lib/agent-router.ts`): classifies question complexity → selects model tier.
+**Agent router** (`lib/ai/agent-router.ts`): classifies question complexity → selects model tier.
 - Simple/moderate questions → `deepseek-chat` (low latency)
 - Complex/root-cause/analysis → `deepseek-reasoner` (DeepSeek R1, chain-of-thought)
 
-**Current model registry** (`lib/ai-models.ts`):
+**Current model registry** (`lib/ai/ai-models.ts`):
 
 | Model ID | Provider | Display name | Use case |
 |---|---|---|---|
@@ -307,7 +292,7 @@ Settings → Notifications → Microsoft Teams sets, per recipient: plant, alert
 | Store (settings, schedules, dedup log, sender) | `lib/notifications/store.ts` — Vercel Blob `notifications/state.json` (private, read without CDN cache, `ifMatch` ETag writes with retry) or a JSON file. Legacy `data/teams-settings.json` is read as a fallback |
 | Due logic | `lib/notifications/schedule.ts` — `isDue()`: latest occurrence not sent yet and ≤ 24 h old |
 | Delivery | `lib/notifications/run.ts` — `runScheduledNotifications()` (runner), `sendAlertsToRecipients()` (dashboard sends), `sendTestSummaries()` (Settings test) |
-| Cards | `lib/alerts/teams.ts` — `buildAlertCard()`, `buildSummaryCard()` + AI narratives |
+| Cards | `lib/notifications/teamsCard.ts` — `buildAlertCard()`, `buildSummaryCard()` + AI narratives |
 | Runner endpoint | `GET /api/cron/notifications`, `Authorization: Bearer $CRON_SECRET` |
 | Sender | `POST/DELETE /api/settings/teams/sender` — stores the signed-in user's refresh token (encrypted, rotated on use). Today the user's own account; a service account later signs in and clicks "Use my account" |
 
@@ -342,14 +327,14 @@ spec:
 Every data query goes through `executeQuery()` in `lib/db.ts`. `DATA_SOURCE=snowflake` (default) or `clickhouse` picks the
 backend; table names are the same on both. Status (2026-10-04): framework ready, ClickHouse Cloud not connected yet.
 
-- **One SQL source.** Queries stay written in Snowflake syntax. For ClickHouse, `lib/sql/clickhouseDialect.ts` translates
+- **One SQL source.** Queries stay written in Snowflake syntax. For ClickHouse, `lib/warehouse/clickhouseDialect.ts` translates
   them (`::DATE` → `toDate`, `DATE_TRUNC('week')` → `toMonday`, `DATEADD` → `addDays/…`, `IFF` → `if`,
   `PERCENTILE_CONT` → `quantileExactInclusive`, `?` binds → `{p0:String}`, `MIGRATION.CONTROL_TOWER.X` → `<db>.X`, …).
   An untranslated Snowflake construct throws instead of returning wrong numbers.
-- **Executor.** `lib/clickhouse.ts` calls the ClickHouse HTTP interface with `fetch` (no extra dependency), read-only,
+- **Executor.** `lib/warehouse/clickhouse.ts` calls the ClickHouse HTTP interface with `fetch` (no extra dependency), read-only,
   JSON rows with 64-bit ints as numbers, 60 s timeout. The table allowlist (`assertTablesAllowed`) applies to both sources.
-- **Checks.** `npx tsx scripts/check-clickhouse-sql.ts` translates every query for every period (no server needed;
-  2026-10-04: 520 queries, 0 failures). `npx tsx scripts/compare-data-sources.ts [plant] [start] [end]` runs the KPI
+- **Checks.** `npx tsx scripts/checks/check-clickhouse-sql.ts` translates every query for every period (no server needed;
+  2026-10-04: 520 queries, 0 failures). `npx tsx scripts/dev/compare-data-sources.ts [plant] [start] [end]` runs the KPI
   queries on both sources and diffs the numbers (needs both credentials).
 - **Not covered:** the chat route's inline SQL goes through the same translator but is not in the check script;
   `/api/debug/*` routes stay on Snowflake (`INFORMATION_SCHEMA`).

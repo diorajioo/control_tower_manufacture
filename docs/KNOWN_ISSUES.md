@@ -9,7 +9,7 @@ All gaps from the 2026-11-02 audit are fixed (CLAUDE.md → Filter contract). By
 - **At-Risk POs** (Overview alert bar) is live status — POs released in the last 60 days and not yet at NDC — so it follows the plant only; the panel says "open today" and the ⓘ explains it.
 - **Bulk Loss** ignores the plant filter (no plant per batch in its calculation yet).
 - **Output plant comes from the form** (no PLANT column in the datamarts; user decision 2026-11-02): `OUTPUT_FORM_PLANT` maps LIQUID → J2, SEMISOLID → J4, POWDER → J1, J6 → J6. ~1% of SEMISOLID FG pcs are actually made outside J4; a new form shows as "(Not set)" until it is added to the map.
-- **Output ignores the 07:00 production-day cutoff**: `CORRECTION_DATE` is a DATE without time, so Output days are the datamart's own. Every other date filter uses the production day (`lib/productionDay.ts`).
+- **Output ignores the 07:00 production-day cutoff**: `CORRECTION_DATE` is a DATE without time, so Output days are the datamart's own. Every other date filter uses the production day (`lib/kpi/productionDay.ts`).
 - POs without a Weighing row (~6% YTD) start nett at their first activity that is neither PO nor WIP (usually Mixing).
 - Data to check with the data team: PO 210000004965 has 83.89 d of overlapping RECEIVE NDC rows (its nett is 83 d); PO 210000074037 has a negative NET_LEADTIME (no longer used for nett).
 
@@ -41,7 +41,7 @@ Remaining `npm audit` items: `postcss` 8.4.31 bundled inside Next (CSS build-tim
 
 **Workaround:** None for the remaining sections — still mock.
 
-**What needs doing:** Wire `/api/dashboard/kpi` or a new `/api/lead-time/kpi` endpoint with a Lead Time position breakdown query (similar to Gross Lead Time in `lib/queries.ts`), then replace the hardcoded constants with fetched data.
+**What needs doing:** Wire `/api/dashboard/kpi` or a new `/api/lead-time/kpi` endpoint with a Lead Time position breakdown query (similar to Gross Lead Time in `lib/queries/`), then replace the hardcoded constants with fetched data.
 
 ---
 
@@ -51,7 +51,7 @@ Remaining `npm audit` items: `postcss` 8.4.31 bundled inside Next (CSS build-tim
 hypothesis, Sep 2026 = 16.95 d gross of which 8.98 d is Created → Released; POs above 13 d = 53.4% on the Created basis vs
 13.5% on the Released basis. Lead time KPI, on-time %, AI narrative ("PO stage is the bottleneck") and the planned Risk Score
 label all depend on this.
-**Status:** Framework ready (`lib/leadTimeDefinition.ts`, `getLeadTimePhases`); waiting for the PO Released identifier to be
+**Status:** Framework ready (`lib/lead-time/leadTimeDefinition.ts`, `getLeadTimePhases`); waiting for the PO Released identifier to be
 confirmed. See `docs/BUSINESS_LOGIC.md` → Lead Time basis.
 
 ---
@@ -79,13 +79,13 @@ confirmed. See `docs/BUSINESS_LOGIC.md` → Lead Time basis.
 **Severity: Low**
 **Area: `PRODUCT.md`**
 
-**Description:** `PRODUCT.md` states AI Summary is "powered by Groq (primary: `openai/gpt-4o` via Groq, fallback: `compound-beta` → `qwen/qwen3-8b`)". The current model registry in `lib/ai-models.ts` is:
+**Description:** `PRODUCT.md` states AI Summary is "powered by Groq (primary: `openai/gpt-4o` via Groq, fallback: `compound-beta` → `qwen/qwen3-8b`)". The current model registry in `lib/ai/ai-models.ts` is:
 - `openai/gpt-oss-120b` (primary/complex)
 - `qwen/qwen3.6-27b` (default chat)
 - `qwen/qwen3.8-27b` (mid-tier)
 - `groq/compound` (long sessions)
 
-**Resolution:** See `docs/ARCHITECTURE.md` for current model list. `lib/ai-models.ts` is the authoritative source.
+**Resolution:** See `docs/ARCHITECTURE.md` for current model list. `lib/ai/ai-models.ts` is the authoritative source.
 
 ---
 
@@ -116,7 +116,7 @@ confirmed. See `docs/BUSINESS_LOGIC.md` → Lead Time basis.
 
 **Status: Resolved 2026-10-13 · Area: every lead time query, plant filter**
 
-About 145 POs have `CT_MANUF_LEADTIME` rows in two or three plants (bulk in one plant, packing in another). Rule decided by the user: a PO belongs to its **last plant** — the plant of the row with the highest `ACTIVITY_SEQUENCE` (latest stop on ties), i.e. where it reached RECEIVE NDC. All lead time SQL reads `LT_TABLE` (`lib/queries.ts`, also used by `/api/chat` and `/api/risk-score`), which replaces `PLANT` with that owner plant via `FIRST_VALUE … OVER (PARTITION BY PROCESS_ORDER_FG …)`, so plant rows add up to the network and the plant filter keeps whole POs (YTD: Σ plant POs = network = 20,385; J4 17.72 d on card, histogram and table alike).
+About 145 POs have `CT_MANUF_LEADTIME` rows in two or three plants (bulk in one plant, packing in another). Rule decided by the user: a PO belongs to its **last plant** — the plant of the row with the highest `ACTIVITY_SEQUENCE` (latest stop on ties), i.e. where it reached RECEIVE NDC. All lead time SQL reads `LT_TABLE` (`lib/queries/`, also used by `/api/chat` and `/api/risk-score`), which replaces `PLANT` with that owner plant via `FIRST_VALUE … OVER (PARTITION BY PROCESS_ORDER_FG …)`, so plant rows add up to the network and the plant filter keeps whole POs (YTD: Σ plant POs = network = 20,385; J4 17.72 d on card, histogram and table alike).
 
 ### Scheduled Teams sends run once a day on Vercel Hobby
 
@@ -132,7 +132,7 @@ Without `BLOB_STORE_ID` (or `BLOB_READ_WRITE_TOKEN`) the store is a JSON file, w
 
 ### E2E Productivity formula not aligned with Mixing / Filpac
 
-**Status: Resolved 2026-11-10 · Area: `E2E_ROW_SQL` in `lib/queries.ts`**
+**Status: Resolved 2026-11-10 · Area: `E2E_ROW_SQL` in `lib/queries/`**
 
 E2E is recomputed from the `CT_MANUF_E2E` columns (`QTY_KEMAS` ÷ upstream + downstream manhour, average per row) and every E2E figure — card, sparkline, Metric Trend, AI plant drivers, chat — uses the same SQL. By choice it stays a per-row average, not Σ / Σ like Mixing and Filpac (`docs/BUSINESS_LOGIC.md` → Productivity).
 

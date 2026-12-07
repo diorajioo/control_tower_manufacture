@@ -19,7 +19,7 @@ import { NETT_DEFINITION } from "@/lib/lead-time/leadTimeDefinition";
 //                   the 5 largest WIP activities (network) + "Others (n processes)". A picker hides columns.
 // Cells follow the section's Gross / Nett toggle (`metric`) and add up to that row's Gross LT or Nett LT:
 //   Gross — the PO's gross window split over its activities (each minute goes to the activity that started last);
-//   Nett  — the same split from the first Weighing to Receive NDC, PO and WIP left out. Rule: ltSplitSql in lib/queries.ts — the PO table
+//   Nett  — the same split from the first Weighing to Receive NDC, PO and WIP left out. Rule: ltSplitSql in lib/queries/ — the PO table
 //   and the sunburst use the same split. A plant's cell turns red when it is above the network value of the same column. Plant, Gross and Nett stay visible when the table scrolls.
 // Data: /api/lead-time/stages → plants (stages + activities per plant) and activities (stage, sequence).
 // ─────────────────────────────────────────────────────────────────────────────

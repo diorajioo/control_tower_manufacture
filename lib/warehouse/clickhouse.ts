@@ -1,6 +1,6 @@
-// ClickHouse Cloud executor — same contract as lib/snowflake.ts executeQuery (rows as objects, UPPERCASE
+// ClickHouse Cloud executor — same contract as lib/warehouse/snowflake.ts executeQuery (rows as objects, UPPERCASE
 // aliases preserved). Uses the ClickHouse HTTP interface via fetch, so no extra dependency is needed.
-// Queries arrive in Snowflake syntax and are translated by lib/sql/clickhouseDialect.ts.
+// Queries arrive in Snowflake syntax and are translated by lib/warehouse/clickhouseDialect.ts.
 //
 // Env (server-only): CLICKHOUSE_URL (https://<host>:8443), CLICKHOUSE_USER, CLICKHOUSE_PASSWORD,
 // CLICKHOUSE_DB_CONTROL_TOWER, CLICKHOUSE_DB_DATAMART (databases that hold the same table names as Snowflake).

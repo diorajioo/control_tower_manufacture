@@ -713,7 +713,7 @@ function AdminOnly({ title }: { title: string }) {
 }
 
 // ── AdminSection ──────────────────────────────────────────────────────────────
-// Dashboard access + admins (lib/access.ts, /api/settings/access). Every change saves at once; a failed save
+// Dashboard access + admins (lib/auth/access.ts, /api/settings/access). Every change saves at once; a failed save
 // puts the last saved state back and says so.
 
 interface AccessEntryView { email: string; addedBy: string; addedAt: number }
@@ -1213,7 +1213,7 @@ const SUMMARY_RANGES: { key: SummaryRange; label: string }[] = [
 ];
 const TEAMS_DOMAIN = "paracorpgroup.com";
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-// Chips only for KPIs that can raise an alert (lib/aiScope.ts); hidden while there is only one
+// Chips only for KPIs that can raise an alert (lib/ai/aiScope.ts); hidden while there is only one
 const ALERT_CHIPS = (Object.keys(KPI_CHIPS) as KpiKey[]).filter((k) => ALERT_KPIS.has(KPI_CHIPS[k]));
 
 const fieldCls = "text-sm border border-gray-200 rounded-lg px-2.5 py-1 bg-white focus:outline-none focus:ring-2 focus:ring-brand-400";
@@ -1336,7 +1336,7 @@ function TeamsTab({
     const res = await fetch(withBase("/api/settings/teams/sender"), { method: "POST" }).catch(() => null);
     const d = res ? await res.json().catch(() => ({})) : {};
     if (!res?.ok) { setSenderState("error"); setSenderMsg(d.error ?? "Could not connect the sender"); return; }
-    // Microsoft sign-in; on the way back the server stores this account as the sender (lib/auth.ts)
+    // Microsoft sign-in; on the way back the server stores this account as the sender (lib/auth/auth.ts)
     await signIn("azure-ad", { callbackUrl: withBase("/dashboard/settings?s=notifikasi") });
   };
   const disconnectSender = async () => {

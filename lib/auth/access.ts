@@ -3,7 +3,7 @@
 //             No admin anywhere → every signed-in account is admin (the behaviour before this list existed).
 //   Access  = mode "everyone": any account that signs in with Microsoft (the Entra tenant);
 //             mode "list": admins + `users` only. Admins always have access, so nobody locks the page.
-// Checked at sign-in (signIn callback, lib/auth.ts) and on every session read (jwt callback), so a removed person
+// Checked at sign-in (signIn callback, lib/auth/auth.ts) and on every session read (jwt callback), so a removed person
 // loses access within CACHE_MS on each pod. Stored in the notification store (Vercel Blob or JSON file).
 
 import { readNotifState, updateNotifState, type AccessEntry, type AccessState } from "@/lib/notifications/store";

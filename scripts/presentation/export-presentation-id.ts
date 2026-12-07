@@ -1,6 +1,6 @@
 /**
  * Export Indonesian-language version of the presentation → PDF only
- * Usage: npx tsx scripts/export-presentation-id.ts
+ * Usage: npx tsx scripts/presentation/export-presentation-id.ts
  */
 import { chromium } from 'playwright';
 import { PDFDocument } from 'pdf-lib';

@@ -60,7 +60,7 @@ export default function LoginPage() {
   const [loading,    setLoading]    = useState(false);
   const [remember,   setRemember]   = useState(false);
   const [savedEmail, setSavedEmail] = useState<string | null>(null);
-  // ?error=AccessDenied: next-auth's signIn callback refused the account (access list, lib/access.ts)
+  // ?error=AccessDenied: next-auth's signIn callback refused the account (access list, lib/auth/access.ts)
   const [denied, setDenied] = useState(false);
   const typedText = useTypewriter(PHRASES);
 

@@ -1,5 +1,5 @@
 // Translates every query the app can send into ClickHouse SQL — no ClickHouse server needed.
-// Run: npx tsx scripts/check-clickhouse-sql.ts   (add --print to dump the translated SQL)
+// Run: npx tsx scripts/checks/check-clickhouse-sql.ts   (add --print to dump the translated SQL)
 // Fails if any query still contains Snowflake-only syntax or has a bind mismatch.
 process.env.DATA_SOURCE = "clickhouse";
 process.env.CLICKHOUSE_URL ||= "https://example.clickhouse.cloud:8443";

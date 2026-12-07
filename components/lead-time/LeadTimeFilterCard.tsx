@@ -1,7 +1,7 @@
 "use client";
 
 // Lead Time page filters below the global filter bar: Scope · Basis · Unit, then PO-level filters
-// (No. PO · Activity · Line category · Line · SKU group · SKU · Variant — lib/leadTimeFilters.ts).
+// (No. PO · Activity · Line category · Line · SKU group · SKU · Variant — lib/lead-time/leadTimeFilters.ts).
 // Changes apply at once (the global period / plant still go through Apply in the Header).
 
 import { withBase } from "@/lib/basePath";

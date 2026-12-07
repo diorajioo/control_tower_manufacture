@@ -4,7 +4,7 @@ Project: Next.js 14 manufacturing KPI dashboard for PT Paracorp Group. Stack: Sn
 
 ---
 
-## KPI Card Design System — source of truth: `components/dashboard/OutputKPICard.tsx`
+## KPI Card Design System — source of truth: `components/kpi-cards/OutputKPICard.tsx`
 
 TONES object (standar seluruh sistem):
 ```ts
@@ -26,10 +26,10 @@ Rules:
 
 ## Komponen yang ada
 
-- `components/dashboard/OutputKPICard.tsx` — card utama Output & RFT (referensi desain)
-- `components/dashboard/LeadTimeKPICard.tsx` — card lead time, Gross/Nett toggle, Days/Hours toggle, sparkline di kanan
-- `components/dashboard/LiteKPICard.tsx` — compact card untuk OEE, E2E Productivity, Yield Loss, Energy. Props: `label, value, unit, target, attainment, trend?, series?, status?, noData?, icon?`
-- `components/dashboard/TrendChart.tsx`, `AIRisksPanel.tsx`, `StrategicMonitor.tsx`
+- `components/kpi-cards/OutputKPICard.tsx` — card utama Output & RFT (referensi desain)
+- `components/kpi-cards/LeadTimeKPICard.tsx` — card lead time, Gross/Nett toggle, Days/Hours toggle, sparkline di kanan
+- `components/kpi-cards/LiteKPICard.tsx` — compact card untuk OEE, E2E Productivity, Yield Loss, Energy. Props: `label, value, unit, target, attainment, trend?, series?, status?, noData?, icon?`
+- `components/overview/TrendChart.tsx`, `AIRisksPanel.tsx`, `StrategicMonitor.tsx`
 
 ---
 
@@ -53,8 +53,8 @@ Rules:
 - `app/dashboard/page.tsx` — halaman utama Strategic dashboard
 - `app/lead-time/page.tsx` — halaman Lead Time (mock data)
 - `app/api/dashboard/kpi/route.ts` — API route, pakai `Promise.allSettled` + `delta()` helper (return `null` kalau prev = 0)
-- `lib/queries.ts` — semua Snowflake queries, pakai `periodDateWhere()` untuk date filter
-- `lib/alerts.ts` — threshold alerts
+- `lib/queries/` — semua Snowflake queries, pakai `periodDateWhere()` untuk date filter
+- `lib/kpi/alerts.ts` — threshold alerts
 - `docs/` — dokumentasi canonical (baca ini dulu sebelum edit apapun)
 
 ---

@@ -23,7 +23,7 @@ async function connectSenderIfRequested(token: JWT, refreshToken: string) {
   const marker = jar.get(CONNECT_SENDER_COOKIE.name)?.value;
   if (!marker) return;
   try { jar.set(CONNECT_SENDER_COOKIE.name, "", { ...CONNECT_SENDER_COOKIE.options, maxAge: 0 }); } catch { /* expires on its own */ }
-  // Only the admin who clicked Connect, within 10 minutes (HMAC-bound marker, lib/senderMarker.ts)
+  // Only the admin who clicked Connect, within 10 minutes (HMAC-bound marker, lib/auth/senderMarker.ts)
   if (!isSenderMarkerValid(marker, token.sub) || !token.email || !(await isServerAdmin(token.email))) return;
   await connectSender({ email: token.email, name: token.name ?? undefined, refreshToken })
     .catch((err) => console.error("[auth] connecting the Teams sender failed:", err));
@@ -61,7 +61,7 @@ export const authOptions: NextAuthOptions = {
   cookies: AUTH_COOKIES,
   callbacks: {
     redirect: ({ url, baseUrl }) => safeRedirect(url, baseUrl),
-    // Dashboard access list (Settings → Admin, lib/access.ts). false → next-auth sends the browser to the error
+    // Dashboard access list (Settings → Admin, lib/auth/access.ts). false → next-auth sends the browser to the error
     // page (/login) with ?error=AccessDenied, which explains it.
     signIn: async ({ user }) => canAccess(user.email),
     async jwt({ token, account }) {

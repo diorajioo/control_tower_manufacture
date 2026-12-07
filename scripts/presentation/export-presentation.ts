@@ -1,6 +1,6 @@
 /**
  * Export control-tower-presentation.html → PDF + PPTX
- * Usage: npx tsx scripts/export-presentation.ts
+ * Usage: npx tsx scripts/presentation/export-presentation.ts
  */
 import { chromium } from 'playwright';
 import { PDFDocument } from 'pdf-lib';

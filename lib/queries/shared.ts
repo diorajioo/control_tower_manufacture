@@ -31,7 +31,7 @@ export const hasPlant = (plant?: string): plant is string => !!plant && plant !=
 export const plantWhere = (plant?: string, col = "PLANT") => (hasPlant(plant) ? `AND ${col} = ?` : "");
 export const plantBinds = (plant?: string): unknown[] => (hasPlant(plant) ? [plant] : []);
 
-// Lead time queries: plant filter + the Lead Time page filters (lib/leadTimeFilters.ts). A dimension filter keeps
+// Lead time queries: plant filter + the Lead Time page filters (lib/lead-time/leadTimeFilters.ts). A dimension filter keeps
 // whole POs that have at least one row matching each value; it reads the raw table (these attributes do not depend
 // on the owner plant). Use ltWhere()/ltBinds() exactly where plantWhere()/plantBinds() would go.
 export const ltWhere = (f: QueryFilters) => {
@@ -56,7 +56,7 @@ export const splitCol = (metric: LtMetricArg = "gross") => (metric === "nett" ? 
 //               started last. Rows running in parallel hand the time over when the next one starts, so the rows of a PO
 //               add up to its gross lead time exactly. Every ACTIVITY_TYPE counts (ACTUAL, WAITING, WIP).
 //   NETT_MIN  — the same hand-over rule inside the nett window (NETT_START_AT_SQL → Receive NDC), for the rows that
-//               are not PO / WIP (lib/leadTimeDefinition.ts): nett = window minus WIP time, and the rows add up to it.
+//               are not PO / WIP (lib/lead-time/leadTimeDefinition.ts): nett = window minus WIP time, and the rows add up to it.
 // `src` = an SQL source with the lead time columns (already filtered); every source column is passed through. The next start is MIN over the following rows
 // (explicit frame) rather than LEAD(), which ClickHouse does not have.
 export const ltSplitSql = (src: string, startSql: string) => `
@@ -97,7 +97,7 @@ export const truncUnit = (grain?: string): TrendGrain => (grain === "month" ? "m
 
 // Translates the Tableau Period calc filter to a parameterized Snowflake WHERE predicate.
 // Returns { sql, binds } — sql uses ? placeholders, binds holds the values.
-// Days are production days (07:00 → 07:00 WIB, lib/productionDay.ts): a timestamp before 07:00 counts in the
+// Days are production days (07:00 → 07:00 WIB, lib/kpi/productionDay.ts): a timestamp before 07:00 counts in the
 // previous day, week and month. DATE-only columns (CORRECTION_DATE) are already a day.
 // Period-relative cases use the server clock (no drift); custom/fallback cases bind the dates as typed DATE params.
 export const DATE_ONLY_COLS = new Set(["CORRECTION_DATE"]);

@@ -4,7 +4,7 @@ import { authOptions } from "@/lib/auth/auth";
 import { envAdmins, getAccess, isAdmin, saveAccess, type AccessState } from "@/lib/auth/access";
 import { storeBackend } from "@/lib/notifications/store";
 
-// Settings → Admin → Dashboard access. Admins only. Rules: lib/access.ts.
+// Settings → Admin → Dashboard access. Admins only. Rules: lib/auth/access.ts.
 
 async function guard() {
   const session = await getServerSession(authOptions);

@@ -1,6 +1,6 @@
 /**
  * Validate the risk model backtest dataset sizes and late rates.
- * Usage: npx tsx scripts/validate-backtest-data.ts
+ * Usage: npx tsx scripts/dev/validate-backtest-data.ts
  */
 import { executeQuery } from '@/lib/db';
 

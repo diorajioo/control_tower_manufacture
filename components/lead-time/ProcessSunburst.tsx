@@ -9,7 +9,7 @@
 //   Labels       — each slice shows its time with the unit (days / hours) on a second line inside the ring when the slice is wide enough
 //                  for the text (back at the user's request 2026-11-03). The centre shows no total.
 //   Scope        — follows Scope, Basis and Unit above. The PO group is left out when Scope = PO Released.
-// Gross / Nett = the ltSplitSql split (lib/queries.ts), the same as the plant table and the PO table: the slices add up
+// Gross / Nett = the ltSplitSql split (lib/queries/), the same as the plant table and the PO table: the slices add up
 // to the Lead Time card's gross / nett per PO. Data: /api/lead-time/analysis.
 
 import { useEffect, useMemo, useRef, useState } from "react";

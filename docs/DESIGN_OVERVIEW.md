@@ -116,14 +116,14 @@ See `PAGES/MONITOR.md` for Monitor-mode card overrides.
 └─────────┴────────────────────────────────┘
 ```
 
-### Header (`components/dashboard/Header.tsx`)
+### Header (`components/layout/Header.tsx`)
 - Fixed 52px, `bg-[#215AA8] border-b border-[#1A4886]`
 - Left: `"MANUFACTURING CONTROL TOWER"` — `text-[13px] font-medium text-white/50 uppercase tracking-[0.07em]`
 - Right: clock · sync status · notification bell · Teams send button · avatar
 - Row 2 (filter row): view toggle · period pills · date picker · plant dropdown · data level pills · monitor button
 - View toggle only renders when `views` prop has 2+ items. Pass `views={[]}` to hide it.
 
-### Sidebar (`components/dashboard/Sidebar.tsx`)
+### Sidebar (`components/layout/Sidebar.tsx`)
 - `w-56` (224px), white, `border-r border-slate-200`
 - Active state: `bg-[#D3DEEE] text-[#143665]` + right pip `bg-[#215AA8]`
 - Inactivity logout: 15-minute idle timer
@@ -132,7 +132,7 @@ See `PAGES/MONITOR.md` for Monitor-mode card overrides.
 
 ## Components
 
-### KPICard (`components/dashboard/KPICard.tsx`)
+### KPICard (legacy — removed 2026-12-07; current cards: `components/kpi-cards/`)
 ```
 ┌─[5px accent bar]──────────────────────┐
 │ px-[18px] py-4  rounded-lg            │
@@ -156,13 +156,13 @@ See `PAGES/MONITOR.md` for Monitor-mode card overrides.
 - 5px accent bar (red or green)
 - "✓ On Target" / "⚠ Below Target" badge
 
-### AISummary (`components/dashboard/AISummary.tsx`)
+### AISummary (`components/overview/AISummary.tsx`)
 - White card, `rounded-lg border border-[#EBEBEB]`
 - AILabel chip: `linear-gradient(90deg,#725DA3,#864A9C)` pill — "✦ AI Summary"
 - Body text: `13px text-[#2A3D4A] leading-relaxed`
 - Clickable KPI numbers: `text-[#215AA8]` with underline
 
-### AlertPanel (`components/dashboard/AlertPanel.tsx`)
+### AlertPanel (`components/overview/AlertPanel.tsx`)
 - Critical row: `bg-[#FFEDEF] border-l-4 border-l-[#E6001C]`
 - Warning row: `bg-[#FFFBE4] border-l-4 border-l-[#D1A400]`
 - Dismiss with undo (5s countdown)
@@ -170,7 +170,7 @@ See `PAGES/MONITOR.md` for Monitor-mode card overrides.
 ### Charts (Nivo only)
 **Do not switch to Recharts or any other chart library.**
 
-Shared config in `lib/chartConfig.ts`:
+Shared config in `lib/ui/chartConfig.ts`:
 - `fontFamily: "inherit"` — inherits Lato from body
 - Axis tick text: `#9ca3af 10px`
 - Grid lines: `#f3f4f6`
@@ -178,7 +178,7 @@ Shared config in `lib/chartConfig.ts`:
 - Tooltip bg: `#2A3D4A`
 - SPC control zone fill: `#E9EFF6` at 55% opacity
 
-TrendChart and StackedBarChart share a KPI selector — changing one updates the other (Tableau parity).
+StackedBarChart (shared the TrendChart KPI selector) was removed 2026-12-07 — it was rendered nowhere.
 
 ---
 

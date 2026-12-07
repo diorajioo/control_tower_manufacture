@@ -1,4 +1,4 @@
-// Quick diagnostic — run with: npx tsx scripts/test-kpi.ts
+// Quick diagnostic — run with: npx tsx scripts/dev/test-kpi.ts
 // Pass --clickhouse to test ClickHouse, default is Snowflake
 import { readFileSync } from "fs";
 

@@ -6,7 +6,7 @@
 // Implementations: Lead Time LeadTimeTrendChart (cleanest full example) · Overview TrendChart (adds SPC).
 //
 //   Style    minimal: no axis lines, dashed horizontal hairline grid only, muted 10px ticks
-//   Colors   SERIES_COLORS in fixed entity order (lib/chartConfig.ts); aggregate = SERIES_TOTAL_COLOR
+//   Colors   SERIES_COLORS in fixed entity order (lib/ui/chartConfig.ts); aggregate = SERIES_TOTAL_COLOR
 //   Lines    linear, 2px, no resting points; animate:false (no spring morph) + LineDraw draw-in
 //   Hover    hairline crosshair + ONE solid 4px point with a white ring, on the line under the cursor
 //            (makeActivePointsLayer reads Nivo's currentPoint)
@@ -370,7 +370,7 @@ export function evenWeekTicks(labels: string[]): string[] {
 
 export interface Limits { mean: number; stdev: number; ucl: number; lcl: number }
 
-/** mean ± 3σ (sample stdev, n-1), LCL floored at 0 — same rule as computeControlLimits in lib/chartConfig.ts */
+/** mean ± 3σ (sample stdev, n-1), LCL floored at 0 — same rule as computeControlLimits in lib/ui/chartConfig.ts */
 export function limitsOf(values: number[]): Limits {
   const v = values.filter((n) => typeof n === "number" && !isNaN(n));
   if (v.length < 2) return { mean: 0, stdev: 0, ucl: 0, lcl: 0 };

@@ -169,7 +169,7 @@ export function computeAlerts(kpi: KPISnapshot): KPIAlert[] {
     });
   }
 
-  // Only KPIs with data on a page raise alerts (see lib/aiScope.ts)
+  // Only KPIs with data on a page raise alerts (see lib/ai/aiScope.ts)
   return alerts.filter((a) => ALERT_KPIS.has(a.kpi));
 }
 

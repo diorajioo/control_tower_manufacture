@@ -23,7 +23,7 @@ export async function getE2EProductivity(filters: QueryFilters) {
 }
 
 // Per-plant FG and E2E productivity — only to find which plant drives the Output / Productivity
-// cards (AI one-liner causes, lib/kpiNarrative.ts). FG = the card's FG datamart per plant of the form
+// cards (AI one-liner causes, lib/ai/kpiNarrative.ts). FG = the card's FG datamart per plant of the form
 // (OUTPUT_PLANT_SQL), so the plants add up to the card.
 // E2E keeps SUM + COUNT so per-plant contributions add up exactly to the card's AVG.
 export async function getPlantDrivers(filters: QueryFilters) {

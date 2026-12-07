@@ -27,8 +27,8 @@ export async function getLeadTimeReleasedGross(filters: QueryFilters) {
 }
 
 // Lead Time → CT_MANUF_LEADTIME
-// Gross: DATEDIFF(lead time start → RECEIVE NDC stop) per PO — start per LEAD_TIME_BASIS (lib/leadTimeDefinition.ts)
-// Nett:  per PO, first Weighing → Receive NDC minus WIP (ltNettPerPoSql, lib/leadTimeDefinition.ts)
+// Gross: DATEDIFF(lead time start → RECEIVE NDC stop) per PO — start per LEAD_TIME_BASIS (lib/lead-time/leadTimeDefinition.ts)
+// Nett:  per PO, first Weighing → Receive NDC minus WIP (ltNettPerPoSql, lib/lead-time/leadTimeDefinition.ts)
 export async function getLeadTimeKPI(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("PO_FG_DONE_DATE", filters.period, filters.startDate, filters.endDate);
   const plantFilter = ltWhere(filters);

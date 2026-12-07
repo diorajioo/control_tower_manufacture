@@ -1,13 +1,13 @@
 /**
- * lib/alerts/teams.ts — Teams alert message: one Adaptive Card for every channel
+ * lib/notifications/teamsCard.ts — Teams alert message: one Adaptive Card for every channel
  *
- * The same card goes out as a Graph DM (lib/graph/teams.ts, main path) and through the
+ * The same card goes out as a Graph DM (lib/notifications/graphTeams.ts, main path) and through the
  * legacy Incoming Webhook (sendTeamsAlerts below). Layout:
  *   header   severity · KPI, the alert message, plant · period · time
- *   facts    value vs target, main driver (cardCause in lib/kpiNarrative.ts) — the % change is already the message
+ *   facts    value vs target, main driver (cardCause in lib/ai/kpiNarrative.ts) — the % change is already the message
  *   narrative  2 AI sentences — why it happened and what to do (generateAlertNarrative)
  *   action   Open dashboard
- * Facts and narrative need the KPI snapshot (lib/kpiData.ts); without it the card keeps the header only.
+ * Facts and narrative need the KPI snapshot (lib/kpi/kpiData.ts); without it the card keeps the header only.
  *
  * buildSummaryCard() is the scheduled summary: a friendly story (greeting, 2–3 sentences, 3 emoji KPI bullets,
  * focus line) written by the AI from facts computed in code — see the Summary section below.
@@ -85,7 +85,7 @@ function nowWib(): string {
   return new Date().toLocaleString("en-GB", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
 }
 
-/** Facts for one alert. Only KPIs in ALERT_KPIS (lib/aiScope.ts) get a KPI-specific block. */
+/** Facts for one alert. Only KPIs in ALERT_KPIS (lib/ai/aiScope.ts) get a KPI-specific block. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function alertFacts(alert: KPIAlert, kpi: any): { title: string; value: string }[] {
   const lt = kpi?.leadTime;

@@ -8,17 +8,17 @@
 --   dashboard numbers against Snowflake source data.
 --
 -- Source of truth:
---   lib/queries.ts        — actual query implementation
+--   lib/queries/        — actual query implementation
 --   app/api/dashboard/kpi/route.ts — aggregation & trend logic
---   lib/alerts.ts         — alert threshold logic
+--   lib/kpi/alerts.ts         — alert threshold logic
 --   docs/BUSINESS_LOGIC.md, docs/DATA_MODEL.md
 --
 -- IMPORTANT:
 --   These queries replicate dashboard logic as-is.
 --   Do not change formulas without first verifying the change
---   in lib/queries.ts and the API route.
+--   in lib/queries/ and the API route.
 --
--- Last verified against: lib/queries.ts (2026-09-16)
+-- Last verified against: lib/queries/ (2026-09-16)
 -- ============================================================
 
 
@@ -766,7 +766,7 @@ FROM (
 -- [FACT CHECK] UPSTREAM PRODUCTIVITY
 -- ============================================================
 --
--- Formula (3-level LOD, from lib/queries.ts):
+-- Formula (3-level LOD, from lib/queries/):
 --   Level 1 (activity): MAX(RELEASE_BULK), MAX(LEADTIME), MAX(OPERATOR) per activity
 --   Level 2 (position): aggregate to per-PO-per-position
 --   Level 3 (SFG):      aggregate to per-PROCESS_ORDER_SFG
@@ -912,7 +912,7 @@ WHERE CORRECTION_DATE::DATE BETWEEN $START_DATE AND $END_DATE;
 -- 14. ALERT VALIDATION
 -- ============================================================
 --
--- Alert thresholds (from lib/alerts.ts):
+-- Alert thresholds (from lib/kpi/alerts.ts):
 --
 --   Lead Time (trend-based):
 --     Warning:  lead time trend > +5%  (vs previous period)

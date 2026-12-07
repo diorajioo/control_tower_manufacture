@@ -1,5 +1,5 @@
 /**
- * lib/graph/teams.ts — Microsoft Graph API client for Teams messaging
+ * lib/notifications/graphTeams.ts — Microsoft Graph API client for Teams messaging
  *
  * Supports two auth modes (selected automatically via env vars):
  *

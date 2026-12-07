@@ -1,5 +1,5 @@
 // Compare ClickHouse vs Snowflake results for every major query.
-// Run: npx tsx scripts/compare-datasources.ts
+// Run: npx tsx scripts/dev/compare-datasources.ts
 // Shows PASS (values match within 5%), WARN (off but non-zero), FAIL (one side is 0 or error).
 import { readFileSync } from "fs";
 

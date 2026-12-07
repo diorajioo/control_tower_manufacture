@@ -6,7 +6,7 @@
 //     Analysis — Lead Time card, composition, Group process and process sunburst, lead time trend
 //     Pareto   — Pareto lead time (Group Process / Process, Par / Seq) + lead time breakdown per plant
 //     Ranking  — Top 10 SKU by lead time + lead time vs PO count scatter
-// Every figure is real data; the dimension filters select whole POs (lib/leadTimeFilters.ts).
+// Every figure is real data; the dimension filters select whole POs (lib/lead-time/leadTimeFilters.ts).
 
 import { withBase } from "@/lib/basePath";
 import { prodToday, prodYearStart } from "@/lib/kpi/productionDay";

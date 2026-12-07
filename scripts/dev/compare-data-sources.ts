@@ -1,5 +1,5 @@
 // Parity check: runs the KPI queries on Snowflake AND ClickHouse with the same filters and diffs the numbers.
-// Needs both sets of credentials in .env.local. Run: npx tsx scripts/compare-data-sources.ts [plant] [startDate] [endDate]
+// Needs both sets of credentials in .env.local. Run: npx tsx scripts/dev/compare-data-sources.ts [plant] [startDate] [endDate]
 // Exit code 1 when any value differs by more than 0.1% (rounding noise is ignored).
 import fs from "fs";
 for (const l of fs.readFileSync(".env.local", "utf8").split("\n")) {

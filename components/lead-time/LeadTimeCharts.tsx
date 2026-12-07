@@ -84,7 +84,7 @@ interface ScatterFilters {
   startDate?: string;
   endDate?: string;
   period?: string;
-  /** Lead Time page filters (lib/leadTimeFilters.ts) */
+  /** Lead Time page filters (lib/lead-time/leadTimeFilters.ts) */
   lt?: LtDims;
   /** Lead Time page Scope / Basis (gross starts at PO Created or Released; gross or nett average) */
   scope?: "created" | "released";

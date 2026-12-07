@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const { kpi, filters } = body;
 
-  // Only metrics shown on a page are sent (see lib/aiScope.ts).
+  // Only metrics shown on a page are sent (see lib/ai/aiScope.ts).
 
   const userMessage = `KPI data for ${filters.startDate} to ${filters.endDate}, Plant: ${filters.plant || "All Plant"}:
 

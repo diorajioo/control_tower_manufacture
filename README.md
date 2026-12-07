@@ -70,7 +70,20 @@ Open [http://localhost:3000](http://localhost:3000). You will be redirected to `
 npm run dev      # Development server with hot reload
 npm run build    # Production build
 npm run lint     # ESLint
+npx tsx scripts/checks/check-clickhouse-sql.ts   # after any query change: every query translates for ClickHouse
 ```
+
+## Where things are
+
+| Folder | What |
+|---|---|
+| `app/` | Routes only: pages (`dashboard`, `lead-time`, `output`, `monitor`, `login`) and `api/` handlers |
+| `components/<feature>/` | `layout`, `overview`, `kpi-cards`, `lead-time`, `output`, `chat`, `monitor`, `charts` (line standard), `ui` (shared controls) |
+| `lib/queries/` | Every SQL query, split by area; import from `@/lib/queries` |
+| `lib/<area>/` | `lead-time`, `output`, `kpi`, `ai`, `notifications`, `auth`, `warehouse` (Snowflake / ClickHouse), `risk-score`, `ui` |
+| `scripts/` | `checks/`, `dev/`, `risk-score/`, `presentation/` |
+
+Full tree: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) → Directory Structure.
 
 ## Documentation
 

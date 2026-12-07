@@ -6,7 +6,7 @@
 - **Schema 1:** `MIGRATION.CONTROL_TOWER` — manufacturing process data
 - **Schema 2:** `DATAMART.CONTROL_TOWER` — production output from SAP (`PRODUCTION_OUTPUT_FG_SAP`, `PRODUCTION_OUTPUT_OLAH_SAP`, since 2026-12-04; same columns as the old `DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_*`, data from 2026-01-05). `CORRECTION_DATE` = SAP posting date. ClickHouse: database `datamart__control_tower`.
 
-Connection managed via `lib/snowflake.ts` using the `snowflake-sdk`. All queries use parameterized bindings (`?` placeholders) — never string concatenation for user-supplied values.
+Connection managed via `lib/warehouse/snowflake.ts` using the `snowflake-sdk`. All queries use parameterized bindings (`?` placeholders) — never string concatenation for user-supplied values.
 
 ---
 
@@ -79,7 +79,7 @@ Source for: Upstream Productivity.
 | `OLAH_COMPLETED_AT` | timestamp | **Date filter column** |
 | `PLANT` | string | Plant identifier |
 
-Upstream productivity is computed via a 3-level LOD aggregate (activity → position → SFG). See `lib/queries.ts` for full SQL implementation.
+Upstream productivity is computed via a 3-level LOD aggregate (activity → position → SFG). See `lib/queries/` for full SQL implementation.
 
 ---
 

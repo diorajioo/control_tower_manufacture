@@ -7,7 +7,7 @@ import { getKpiSnapshot } from "@/lib/kpi/kpiData";
 // Allow up to 60 s on Vercel — needed when Snowflake warehouse auto-resumes from suspension.
 export const maxDuration = 60;
 
-// Queries + cache layer live in lib/kpiData.ts.
+// Queries + cache layer live in lib/kpi/kpiData.ts.
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

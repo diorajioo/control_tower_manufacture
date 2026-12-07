@@ -7,7 +7,7 @@ import { dimsFromParams, type LtDims } from "@/lib/lead-time/leadTimeFilters";
 import { getLeadTimeStageVsStd, getLeadTimeByPlant } from "@/lib/queries";
 import { LEAD_TIME_TARGET_DAYS } from "@/lib/lead-time/leadTimeDefinition";
 
-// On-time = gross lead time within the Lead Time target (LEAD_TIME_TARGET_DAYS, lib/leadTimeDefinition.ts).
+// On-time = gross lead time within the Lead Time target (LEAD_TIME_TARGET_DAYS, lib/lead-time/leadTimeDefinition.ts).
 
 // Allow up to 60 s on Vercel — needed when Snowflake warehouse auto-resumes from suspension.
 export const maxDuration = 60;
@@ -18,7 +18,7 @@ async function runStageQuery(plant: string, startDate: string, endDate: string, 
   const [rows, byPlant] = await Promise.all([getLeadTimeStageVsStd(filters), getLeadTimeByPlant(filters, LEAD_TIME_TARGET_DAYS, basis)]);
   const d2 = (n: number | null) => (n == null ? null : Number(n.toFixed(2)));
 
-  // Days per PO per plant, split so the process columns add up to the plant's gross / nett (ltSplitSql in lib/queries.ts):
+  // Days per PO per plant, split so the process columns add up to the plant's gross / nett (ltSplitSql in lib/queries/):
   // gross minutes ÷ POs with a gross value, nett minutes ÷ POs with a nett value. The network row sums all plants.
   const poCount = { gross: new Map<string, number>(), nett: new Map<string, number>() };
   for (const p of byPlant.plants) {

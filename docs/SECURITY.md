@@ -26,13 +26,13 @@
 - Session check must be the **first** statement in the handler body.
 - Return `401 Unauthorized` (not 403) — do not confirm resource existence to unauthenticated callers.
 
-### Dashboard access list — **Implemented** (`lib/access.ts`, since 2026-11-03)
+### Dashboard access list — **Implemented** (`lib/auth/access.ts`, since 2026-11-03)
 
 - Settings → Admin → **Dashboard access**: *Everyone at Paracorp* (any account that signs in through the Entra app) or *Only people on the list*. Admins always have access.
 - **Admins** = `ADMIN_EMAILS` (server config, not removable in the page) ∪ admins added in Settings. No admin anywhere → every signed-in account is admin (old behaviour). The person saving always stays admin, so the last admin cannot lock themselves out; another admin can remove them.
-- Enforced in `lib/auth.ts`: the `signIn` callback refuses accounts without access (→ `/login?error=AccessDenied`, which explains it), and the `jwt` callback checks again on every session read, so a removed person is signed out within 30 s (per-pod cache) instead of at the end of the 7-day session.
+- Enforced in `lib/auth/auth.ts`: the `signIn` callback refuses accounts without access (→ `/login?error=AccessDenied`, which explains it), and the `jwt` callback checks again on every session read, so a removed person is signed out within 30 s (per-pod cache) instead of at the end of the 7-day session.
 - Stored in the notification store (Vercel Blob or `NOTIF_STORE_DIR` file) under `access`. A failed read keeps the last state the pod loaded; a pod that never loaded it falls back to *Everyone* (the Entra tenant still applies).
-- API: `GET / PUT /api/settings/access` (admins only). Every admin check is async — `await isServerAdmin(...)` (`lib/serverAdmin.ts` → `isAdmin`).
+- API: `GET / PUT /api/settings/access` (admins only). Every admin check is async — `await isServerAdmin(...)` (`lib/auth/serverAdmin.ts` → `isAdmin`).
 
 ### Plant-level isolation
 
@@ -43,7 +43,7 @@
     return p.replace(/[^A-Za-z0-9 \-]/g, "").trim().slice(0, 64);
   }
   ```
-- All Snowflake queries use **parameterized bindings** (`?` placeholders) — never string interpolation for user-supplied values. **Implemented** in `app/api/chat/route.ts` (40+ queries) and `lib/queries.ts` (plant filter via `plantWhere()` + `plantBinds()`, dates via `?::DATE`).
+- All Snowflake queries use **parameterized bindings** (`?` placeholders) — never string interpolation for user-supplied values. **Implemented** in `app/api/chat/route.ts` (40+ queries) and `lib/queries/` (plant filter via `plantWhere()` + `plantBinds()`, dates via `?::DATE`).
 
 ### Role mapping (future)
 
@@ -95,11 +95,11 @@ Active on all routes (`/:path*`):
 
 API responses ke client hanya mengembalikan pesan generik. Detail error (pesan Snowflake, stack trace) hanya ditulis ke server log dengan prefix `[module]`.
 
-### Session lifetime — **7 days** (`lib/auth.ts`, since 2026-10-28)
+### Session lifetime — **7 days** (`lib/auth/auth.ts`, since 2026-10-28)
 
-The session cookie holds identity only (id, name, email) — no Microsoft tokens: they made the sign-in response headers too large for the Kong ingress (502 / AADSTS54005). With no refresh token there is no hourly re-check with Microsoft, so a session lasts 7 days **from sign-in, absolute** (`authAt` in the JWT, checked by `isSessionFresh()` in the jwt callback and in middleware — next-auth itself slides the cookie expiry on every visit); a disabled account keeps access for at most that long (user decision). Sessions without `authAt` (issued before 2026-10-28) are rejected → one re-login. The Teams sender's refresh token is captured server-side during a sign-in started from Settings → Teams → Connect, only when the marker cookie carries a valid HMAC for the same account (`lib/senderMarker.ts`, 10 minutes), and stored encrypted in the notification store. Checks: `npx tsx scripts/check-session.ts`.
+The session cookie holds identity only (id, name, email) — no Microsoft tokens: they made the sign-in response headers too large for the Kong ingress (502 / AADSTS54005). With no refresh token there is no hourly re-check with Microsoft, so a session lasts 7 days **from sign-in, absolute** (`authAt` in the JWT, checked by `isSessionFresh()` in the jwt callback and in middleware — next-auth itself slides the cookie expiry on every visit); a disabled account keeps access for at most that long (user decision). Sessions without `authAt` (issued before 2026-10-28) are rejected → one re-login. The Teams sender's refresh token is captured server-side during a sign-in started from Settings → Teams → Connect, only when the marker cookie carries a valid HMAC for the same account (`lib/auth/senderMarker.ts`, 10 minutes), and stored encrypted in the notification store. Checks: `npx tsx scripts/checks/check-session.ts`.
 
-### Teams message injection — **Implemented** (`lib/alerts/teams.ts`, `lib/graph/teams.ts`)
+### Teams message injection — **Implemented** (`lib/notifications/teamsCard.ts`, `lib/notifications/graphTeams.ts`)
 
 Since 2026-10-06 the alert goes out as an Adaptive Card: all content (KPI name, message, facts, AI narrative) sits in JSON TextBlock fields, never in HTML. The HTML body only holds `<attachment id>` with a server-generated UUID. Facts and narrative come from the server-side KPI snapshot, not from client text. TextBlocks render a Markdown subset, so the alert `message` sent by the client can still carry a Markdown link; the risk is low because only signed-in users can send, and only to the configured recipients.
 
@@ -125,7 +125,7 @@ The Snowflake service account should have:
 
 ### Rotation
 
-Rotate `SNOWFLAKE_PASSWORD` (or private key) every 90 days. Key-pair sign-in (`SNOWFLAKE_PRIVATE_KEY`, `lib/snowflake.ts`) is preferred; the `.p8` file never goes into the repo or a chat — only into `.env.local`, Vercel env and the Kubernetes Secret.
+Rotate `SNOWFLAKE_PASSWORD` (or private key) every 90 days. Key-pair sign-in (`SNOWFLAKE_PRIVATE_KEY`, `lib/warehouse/snowflake.ts`) is preferred; the `.p8` file never goes into the repo or a chat — only into `.env.local`, Vercel env and the Kubernetes Secret.
 Document the rotation in the internal runbook — not in this file.
 
 ---
@@ -164,9 +164,7 @@ The chat system prompt includes strict instructions, but also:
 ## 7. Data at Rest
 
 - No PII is stored by this dashboard — all data is manufacturing KPIs (quantities, times, rates).
-- Chat history (`lib/chat-history.ts`) is stored in browser `localStorage` by default.
-  - It contains user questions and AI responses — no raw KPI row data.
-  - Users can clear it via the chat panel "New Session" button.
+- Chat history is not stored: `FloatingChat` keeps the conversation in memory only; `localStorage` holds just the chosen model (`ct-chat-model`). The unused `lib/chat-history.ts` framework was removed 2026-12-07.
   - If switching to `ServerChatHistory`, apply the same Snowflake credential and auth rules to the history API route.
 - The Next.js `unstable_cache` stores serialized JSON of KPI query results on the server for up to 1 hour.
   - The cache key includes plant + date range — no cross-user data bleeding.

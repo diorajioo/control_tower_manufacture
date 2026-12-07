@@ -1,6 +1,6 @@
 // Shared narrative layer for every AI feature (AI Summary, AI Risks, Chat).
 // Goal: the AI does not just read numbers back — it explains how one KPI drives another,
-// grounded only in the data it is given. Scope = lib/aiScope.ts (Lead Time, Output, Productivity).
+// grounded only in the data it is given. Scope = lib/ai/aiScope.ts (Lead Time, Output, Productivity).
 
 import { stageLabel } from "@/lib/lead-time/leadTimeStages";
 import { LEAD_TIME_TARGET_DAYS, LEAD_TIME_BASIS_LABEL } from "@/lib/lead-time/leadTimeDefinition";
