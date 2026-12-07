@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { sendTeamsAlerts, generateAlertNarrative } from "@/lib/alerts/teams";
-import { sendGraphAlerts } from "@/lib/graph/teams";
-import { alertsFromKpi, type KPIAlert } from "@/lib/alerts";
-import { getTeamsSettings, alertKey, filterUnsentKeys, markSent } from "@/lib/settings";
+import { authOptions } from "@/lib/auth/auth";
+import { sendTeamsAlerts, generateAlertNarrative } from "@/lib/notifications/teamsCard";
+import { sendGraphAlerts } from "@/lib/notifications/graphTeams";
+import { alertsFromKpi, type KPIAlert } from "@/lib/kpi/alerts";
+import { getTeamsSettings, alertKey, filterUnsentKeys, markSent } from "@/lib/notifications/settings";
 import type { RecipientConfig } from "@/lib/notifications/store";
 import { sendAlertsToRecipients, dashboardUrl } from "@/lib/notifications/run";
-import { getKpiSnapshot } from "@/lib/kpiData";
+import { getKpiSnapshot } from "@/lib/kpi/kpiData";
 
 // KPI snapshot (cache miss → Snowflake) + AI narrative before sending
 export const maxDuration = 60;

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prodToday, prodYearStart } from "@/lib/productionDay";
+import { prodToday, prodYearStart } from "@/lib/kpi/productionDay";
 import { getServerSession } from "next-auth";
 import { unstable_cache } from "next/cache";
-import { authOptions } from "@/lib/auth";
-import { dimsFromParams, type LtDims } from "@/lib/leadTimeFilters";
-import { LEAD_TIME_TARGET_DAYS } from "@/lib/leadTimeDefinition";
+import { authOptions } from "@/lib/auth/auth";
+import { dimsFromParams, type LtDims } from "@/lib/lead-time/leadTimeFilters";
+import { LEAD_TIME_TARGET_DAYS } from "@/lib/lead-time/leadTimeDefinition";
 import {
   getLeadTimeAnalysisStats, getLeadTimeAnalysisWeekly, getLeadTimeProcessBreakdown, getLeadTimeComposition,
   getLeadTimeBoxPlot,

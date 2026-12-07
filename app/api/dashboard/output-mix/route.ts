@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prodToday } from "@/lib/productionDay";
+import { prodToday } from "@/lib/kpi/productionDay";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth/auth";
 import { getOutputMix, getBulkOutputMix, type OutputGroupDim } from "@/lib/queries";
-import { parseOutputSel } from "@/lib/outputSel";
+import { parseOutputSel } from "@/lib/output/outputSel";
 
 const DIMS: OutputGroupDim[] = ["brand", "variant", "su_group"];
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { getResend, FROM_EMAIL, REPLY_TO, testEmailHtml } from "@/lib/email";
+import { authOptions } from "@/lib/auth/auth";
+import { getResend, FROM_EMAIL, REPLY_TO, testEmailHtml } from "@/lib/notifications/email";
 
 export async function POST(_req: NextRequest) {
   const session = await getServerSession(authOptions);

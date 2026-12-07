@@ -1,7 +1,7 @@
 "use client";
 
 import { SessionProvider } from "next-auth/react";
-import { I18nProvider } from "@/lib/i18n";
+import { I18nProvider } from "@/lib/ui/i18n";
 import { AnalyticsBoot } from "@/components/analytics/AnalyticsBoot";
 import { withBase } from "@/lib/basePath";
 

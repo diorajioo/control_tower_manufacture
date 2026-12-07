@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { unstable_cache } from "next/cache";
-import { authOptions } from "@/lib/auth";
-import { draftLeadTimeNote, type NoteFacts } from "@/lib/leadTimeNote";
+import { authOptions } from "@/lib/auth/auth";
+import { draftLeadTimeNote, type NoteFacts } from "@/lib/lead-time/leadTimeNote";
 
 export const maxDuration = 30;
 

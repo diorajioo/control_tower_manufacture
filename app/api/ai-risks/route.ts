@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { getDeepSeekClient, isDeepSeekConfigured } from "@/lib/deepseek";
-import { OUT_OF_SCOPE_NOTE } from "@/lib/aiScope";
-import { KPI_RELATIONSHIPS, NARRATIVE_RULES, buildKpiContext } from "@/lib/kpiNarrative";
+import { authOptions } from "@/lib/auth/auth";
+import { getDeepSeekClient, isDeepSeekConfigured } from "@/lib/ai/deepseek";
+import { OUT_OF_SCOPE_NOTE } from "@/lib/ai/aiScope";
+import { KPI_RELATIONSHIPS, NARRATIVE_RULES, buildKpiContext } from "@/lib/ai/kpiNarrative";
 
 // Allow up to 60 s on Vercel — the default limit cut the streamed answer short (fewer risks/actions than local).
 export const maxDuration = 60;

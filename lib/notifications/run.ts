@@ -1,16 +1,16 @@
 // Teams delivery: the scheduled runner (/api/cron/notifications), interactive alert sends
 // (/api/notifications/teams) and test sends all go through here, so routing, dedup and cards stay identical.
 
-import { getKpiSnapshot } from "@/lib/kpiData";
+import { getKpiSnapshot } from "@/lib/kpi/kpiData";
 import { withBase } from "@/lib/basePath";
-import { alertsFromKpi, type KPIAlert } from "@/lib/alerts";
+import { alertsFromKpi, type KPIAlert } from "@/lib/kpi/alerts";
 import {
   buildAlertCard, alertSummary, generateAlertNarrative,
   buildSummaryCard, summaryPreview, generateSummaryStory,
-} from "@/lib/alerts/teams";
-import { resolveToken, sendCardTo } from "@/lib/graph/teams";
+} from "@/lib/notifications/teamsCard";
+import { resolveToken, sendCardTo } from "@/lib/notifications/graphTeams";
 import { readNotifState, type RecipientConfig, type SummaryRange } from "@/lib/notifications/store";
-import { alertKey, filterUnsentKeys, markSent } from "@/lib/settings";
+import { alertKey, filterUnsentKeys, markSent } from "@/lib/notifications/settings";
 import { isDue, wibDate } from "@/lib/notifications/schedule";
 
 /** Scheduled alert checks compare the last 30 days with the 30 days before (YTD has no prior CT data). */

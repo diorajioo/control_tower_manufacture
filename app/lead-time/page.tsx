@@ -9,33 +9,33 @@
 // Every figure is real data; the dimension filters select whole POs (lib/leadTimeFilters.ts).
 
 import { withBase } from "@/lib/basePath";
-import { prodToday, prodYearStart } from "@/lib/productionDay";
+import { prodToday, prodYearStart } from "@/lib/kpi/productionDay";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { Sidebar } from "@/components/dashboard/Sidebar";
-import { Header } from "@/components/dashboard/Header";
-import { FloatingChat } from "@/components/dashboard/FloatingChat";
-import { KpiHighlightTarget } from "@/components/ui/KpiHighlight";
-import { LeadTimeSkuScatter, type LeadTimeChartData } from "@/components/dashboard/LeadTimeCharts";
-import { LeadTimeTopSkuChart } from "@/components/dashboard/LeadTimeTopSkuChart";
-import { LeadTimePlantTable, type PlantBreakdown, type PlantActivity } from "@/components/dashboard/LeadTimePlantTable";
-import type { StageStdPoint } from "@/components/dashboard/LeadTimeStageStdChart";
-import { TacticalParetoChart } from "@/components/dashboard/TacticalView";
-import { LeadTimeFilterCard, type LtBasis, type LtScope, type LtUnit } from "@/components/leadtime/LeadTimeFilterCard";
-import { LeadTimeBoxPlot } from "@/components/leadtime/LeadTimeBoxPlot";
-import { LeadTimeSummaryCard, LeadTimeCompositionCard, type LtStats } from "@/components/leadtime/LeadTimeSummaryCards";
-import { ProcessSunburst, type ActivityTime } from "@/components/leadtime/ProcessSunburst";
-import { LeadTimeHistogram } from "@/components/leadtime/LeadTimeHistogram";
-import { LeadTimePoTable, type PoListResponse } from "@/components/leadtime/LeadTimePoTable";
-import { LeadTimeLineSection } from "@/components/leadtime/LeadTimeLineSection";
-import { LeadTimeScorecardBar } from "@/components/leadtime/LeadTimeScorecardBar";
-import { dimsKey, dimsToParams, type LtDims } from "@/lib/leadTimeFilters";
-import { PROCESS_GROUPS } from "@/lib/leadTimeStages";
-import { LEAD_TIME_TARGET_DAYS } from "@/lib/leadTimeDefinition";
+import { Sidebar } from "@/components/layout/Sidebar";
+import { Header } from "@/components/layout/Header";
+import { FloatingChat } from "@/components/chat/FloatingChat";
+import { KpiHighlightTarget } from "@/components/kpi-cards/KpiHighlight";
+import { LeadTimeSkuScatter, type LeadTimeChartData } from "@/components/lead-time/LeadTimeCharts";
+import { LeadTimeTopSkuChart } from "@/components/lead-time/LeadTimeTopSkuChart";
+import { LeadTimePlantTable, type PlantBreakdown, type PlantActivity } from "@/components/lead-time/LeadTimePlantTable";
+import type { StageStdPoint } from "@/components/lead-time/LeadTimeStageStdChart";
+import { TacticalParetoChart } from "@/components/overview/TacticalView";
+import { LeadTimeFilterCard, type LtBasis, type LtScope, type LtUnit } from "@/components/lead-time/LeadTimeFilterCard";
+import { LeadTimeBoxPlot } from "@/components/lead-time/LeadTimeBoxPlot";
+import { LeadTimeSummaryCard, LeadTimeCompositionCard, type LtStats } from "@/components/lead-time/LeadTimeSummaryCards";
+import { ProcessSunburst, type ActivityTime } from "@/components/lead-time/ProcessSunburst";
+import { LeadTimeHistogram } from "@/components/lead-time/LeadTimeHistogram";
+import { LeadTimePoTable, type PoListResponse } from "@/components/lead-time/LeadTimePoTable";
+import { LeadTimeLineSection } from "@/components/lead-time/LeadTimeLineSection";
+import { LeadTimeScorecardBar } from "@/components/lead-time/LeadTimeScorecardBar";
+import { dimsKey, dimsToParams, type LtDims } from "@/lib/lead-time/leadTimeFilters";
+import { PROCESS_GROUPS } from "@/lib/lead-time/leadTimeStages";
+import { LEAD_TIME_TARGET_DAYS } from "@/lib/lead-time/leadTimeDefinition";
 import { trackFilterApplied, trackTabSwitched } from "@/lib/analytics/events";
-import { cn } from "@/lib/utils";
-import { useT, type TranslationKey } from "@/lib/i18n";
+import { cn } from "@/lib/ui/utils";
+import { useT, type TranslationKey } from "@/lib/ui/i18n";
 
 type BaseFilters = { plant: string; startDate: string; endDate: string; period: string };
 

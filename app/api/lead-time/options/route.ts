@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prodToday, prodYearStart } from "@/lib/productionDay";
+import { prodToday, prodYearStart } from "@/lib/kpi/productionDay";
 import { getServerSession } from "next-auth";
 import { unstable_cache } from "next/cache";
-import { authOptions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth/auth";
 import { getLeadTimeFilterOptions } from "@/lib/queries";
-import { activityLabel, PROCESS_GROUPS } from "@/lib/leadTimeStages";
+import { activityLabel, PROCESS_GROUPS } from "@/lib/lead-time/leadTimeStages";
 
 const posToGroup = (pos: string | null): string | undefined =>
   pos ? PROCESS_GROUPS.find((g) => (g.stages as readonly string[]).includes(pos))?.label : undefined;

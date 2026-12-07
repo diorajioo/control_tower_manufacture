@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth/auth";
 import { activeDataSource } from "@/lib/db";
-import { isClickHouseConfigured, executeClickHouse } from "@/lib/clickhouse";
-import { executeQuery as executeSnowflake } from "@/lib/snowflake";
+import { isClickHouseConfigured, executeClickHouse } from "@/lib/warehouse/clickhouse";
+import { executeQuery as executeSnowflake } from "@/lib/warehouse/snowflake";
 
 async function pingClickHouse(): Promise<boolean> {
   if (!isClickHouseConfigured()) return false;

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { revalidateTag } from "next/cache";
-import { authOptions } from "@/lib/auth";
-import { isServerAdmin } from "@/lib/serverAdmin";
+import { authOptions } from "@/lib/auth/auth";
+import { isServerAdmin } from "@/lib/auth/serverAdmin";
 
 export async function POST() {
   const session = await getServerSession(authOptions);

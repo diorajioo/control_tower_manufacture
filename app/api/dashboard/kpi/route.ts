@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prodToday } from "@/lib/productionDay";
+import { prodToday } from "@/lib/kpi/productionDay";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { getKpiSnapshot } from "@/lib/kpiData";
+import { authOptions } from "@/lib/auth/auth";
+import { getKpiSnapshot } from "@/lib/kpi/kpiData";
 
 // Allow up to 60 s on Vercel — needed when Snowflake warehouse auto-resumes from suspension.
 export const maxDuration = 60;

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { getTeamsSettings, saveTeamsSettings, type TeamsSettings } from "@/lib/settings";
+import { authOptions } from "@/lib/auth/auth";
+import { getTeamsSettings, saveTeamsSettings, type TeamsSettings } from "@/lib/notifications/settings";
 import { storeBackend } from "@/lib/notifications/store";
-import { isServerAdmin } from "@/lib/serverAdmin";
+import { isServerAdmin } from "@/lib/auth/serverAdmin";
 
 export async function GET() {
   const session = await getServerSession(authOptions);

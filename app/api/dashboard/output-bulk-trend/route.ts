@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prodToday } from "@/lib/productionDay";
+import { prodToday } from "@/lib/kpi/productionDay";
 import { getServerSession } from "next-auth";
 import { unstable_cache } from "next/cache";
-import { authOptions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth/auth";
 import { getBulkOutputTrend } from "@/lib/queries";
-import { parseOutputSel } from "@/lib/outputSel";
+import { parseOutputSel } from "@/lib/output/outputSel";
 
 // Tactical → Output trend bars when FG / Bulk = Bulk: realized vs theoretical kg per month / week, grouped in SQL
 // (DATE_TRUNC). Follows the header filters and the Output cross-filter. FG keeps /api/dashboard/trends.

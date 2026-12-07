@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { unstable_cache } from "next/cache";
-import { authOptions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth/auth";
 import { getEtlTimestamp } from "@/lib/queries";
 
 // Header live indicator: when the lead time data was last loaded (MAX(LOAD_TIMESTAMP) of CT_MANUF_LEADTIME).

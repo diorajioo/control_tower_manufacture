@@ -1,28 +1,28 @@
 "use client";
 
 import { withBase } from "@/lib/basePath";
-import { prodToday, prodYearStart } from "@/lib/productionDay";
+import { prodToday, prodYearStart } from "@/lib/kpi/productionDay";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { Sidebar } from "@/components/dashboard/Sidebar";
-import { Header } from "@/components/dashboard/Header";
-import { FloatingChat } from "@/components/dashboard/FloatingChat";
+import { Sidebar } from "@/components/layout/Sidebar";
+import { Header } from "@/components/layout/Header";
+import { FloatingChat } from "@/components/chat/FloatingChat";
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { Fade } from "@/components/ui/Fade";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { MultiSelectField } from "@/components/ui/FilterField";
 import { LineTooltip, LINE_THEME, hexToRgba } from "@/components/charts/StandardLine";
-import { PLANT_COLORS } from "@/lib/chartConfig";
+import { PLANT_COLORS } from "@/lib/ui/chartConfig";
 import { trackFilterApplied, trackReportViewed } from "@/lib/analytics/events";
 import {
   OutputFGCard, OutputCountCard,
   TacticalOutputTrendChart, TopLineByOutputTable,
   useOutputStats,
   type TacticalFilters,
-} from "@/components/dashboard/TacticalView";
-import { OutputMixRow } from "@/components/dashboard/OutputMixRow";
-import { outputParams, togglePick, pickOpacity, type OutputPick } from "@/components/dashboard/outputPick";
+} from "@/components/overview/TacticalView";
+import { OutputMixRow } from "@/components/output/OutputMixRow";
+import { outputParams, togglePick, pickOpacity, type OutputPick } from "@/components/output/outputPick";
 import { ResponsiveBar, type BarCustomLayerProps } from "@nivo/bar";
 
 type BaseFilters = { plant: string; startDate: string; endDate: string; period: string };

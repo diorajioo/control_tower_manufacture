@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prodToday } from "@/lib/productionDay";
+import { prodToday } from "@/lib/kpi/productionDay";
 import { getServerSession } from "next-auth";
 import { unstable_cache } from "next/cache";
-import { authOptions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth/auth";
 import { getOutputPoList } from "@/lib/queries";
-import { parseOutputSel } from "@/lib/outputSel";
+import { parseOutputSel } from "@/lib/output/outputSel";
 
 // Output page → PO table: one row per FG process order (SNFG_NAME) or bulk batch (NOMO_NAME).
 // Follows header filters, FG / Bulk, and the Output cross-filter (fdim / fval). Max 300 rows.

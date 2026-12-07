@@ -17,7 +17,7 @@
 
 import type { ReactNode } from "react";
 import { line, curveLinear } from "d3-shape";
-import { SERIES_COLORS, SERIES_OVERFLOW_COLOR } from "@/lib/chartConfig";
+import { SERIES_COLORS, SERIES_OVERFLOW_COLOR } from "@/lib/ui/chartConfig";
 
 export interface StandardSeries {
   id: string;

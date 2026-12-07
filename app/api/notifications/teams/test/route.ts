@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { sendGraphAlerts, resolveToken, sendCardTo } from "@/lib/graph/teams";
-import { sendTeamsAlerts, buildAlertCard, alertSummary } from "@/lib/alerts/teams";
-import { getTeamsSettings } from "@/lib/settings";
-import { isServerAdmin } from "@/lib/serverAdmin";
+import { authOptions } from "@/lib/auth/auth";
+import { sendGraphAlerts, resolveToken, sendCardTo } from "@/lib/notifications/graphTeams";
+import { sendTeamsAlerts, buildAlertCard, alertSummary } from "@/lib/notifications/teamsCard";
+import { getTeamsSettings } from "@/lib/notifications/settings";
+import { isServerAdmin } from "@/lib/auth/serverAdmin";
 import type { RecipientConfig } from "@/lib/notifications/store";
 import { sendTestSummaries, dashboardUrl } from "@/lib/notifications/run";
 

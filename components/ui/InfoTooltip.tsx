@@ -3,7 +3,7 @@
 import { useState, useRef, useLayoutEffect } from "react";
 import { Info } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/ui/utils";
 
 interface InfoTooltipProps {
   /** Plain explanation (short tooltips) */

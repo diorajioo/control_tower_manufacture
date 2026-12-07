@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { envAdmins, getAccess, isAdmin, saveAccess, type AccessState } from "@/lib/access";
+import { authOptions } from "@/lib/auth/auth";
+import { envAdmins, getAccess, isAdmin, saveAccess, type AccessState } from "@/lib/auth/access";
 import { storeBackend } from "@/lib/notifications/store";
 
 // Settings → Admin → Dashboard access. Admins only. Rules: lib/access.ts.

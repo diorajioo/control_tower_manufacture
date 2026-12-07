@@ -2,8 +2,8 @@
 // DATA_SOURCE=snowflake (default) | clickhouse — same table names, same SQL (written in Snowflake syntax;
 // ClickHouse gets it translated). Switching source = one env var; see docs/ARCHITECTURE.md → Data source.
 
-import { executeQuery as executeSnowflake, assertTablesAllowed } from "@/lib/snowflake";
-import { executeClickHouse, isClickHouseConfigured } from "@/lib/clickhouse";
+import { executeQuery as executeSnowflake, assertTablesAllowed } from "@/lib/warehouse/snowflake";
+import { executeClickHouse, isClickHouseConfigured } from "@/lib/warehouse/clickhouse";
 
 export type DataSource = "snowflake" | "clickhouse";
 

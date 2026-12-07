@@ -1,10 +1,10 @@
 import { CONNECT_SENDER_COOKIE } from "@/lib/basePath";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { disconnectSender } from "@/lib/settings";
-import { isServerAdmin } from "@/lib/serverAdmin";
-import { senderMarker } from "@/lib/senderMarker";
+import { authOptions } from "@/lib/auth/auth";
+import { disconnectSender } from "@/lib/notifications/settings";
+import { isServerAdmin } from "@/lib/auth/serverAdmin";
+import { senderMarker } from "@/lib/auth/senderMarker";
 
 /**
  * POST: start connecting the signed-in admin as the sender of Teams notifications. The session

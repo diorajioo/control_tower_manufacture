@@ -4,15 +4,15 @@ import { withBase } from "@/lib/basePath";
 import { useState, useEffect } from "react";
 import { Clock } from "lucide-react";
 import { FitToScreen } from "@/components/ui/FitToScreen";
-import { LiteKPICard } from "@/components/dashboard/LiteKPICard";
-import { LeadTimeCategoryCard } from "@/components/dashboard/LeadTimeCategoryCard";
-import { LeadTimeTrendChart } from "@/components/dashboard/LeadTimeTrendChart";
-import { LeadTimeSkuScatter, type LeadTimeChartData } from "@/components/dashboard/LeadTimeCharts";
-import { LeadTimeStageChart } from "@/components/dashboard/LeadTimeStageChart";
-import { LeadTimeTopSkuChart } from "@/components/dashboard/LeadTimeTopSkuChart";
+import { LiteKPICard } from "@/components/kpi-cards/LiteKPICard";
+import { LeadTimeCategoryCard } from "@/components/kpi-cards/LeadTimeCategoryCard";
+import { LeadTimeTrendChart } from "@/components/lead-time/LeadTimeTrendChart";
+import { LeadTimeSkuScatter, type LeadTimeChartData } from "@/components/lead-time/LeadTimeCharts";
+import { LeadTimeStageChart } from "@/components/lead-time/LeadTimeStageChart";
+import { LeadTimeTopSkuChart } from "@/components/lead-time/LeadTimeTopSkuChart";
 import type { MonitorFilters } from "./StrategicMonitor";
-import { KpiHighlightTarget } from "@/components/ui/KpiHighlight";
-import { LEAD_TIME_TARGET_DAYS } from "@/lib/leadTimeDefinition";
+import { KpiHighlightTarget } from "@/components/kpi-cards/KpiHighlight";
+import { LEAD_TIME_TARGET_DAYS } from "@/lib/lead-time/leadTimeDefinition";
 
 const LT_TARGET = LEAD_TIME_TARGET_DAYS;
 

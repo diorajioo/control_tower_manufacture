@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { getClientForModel, isAIModelUnavailable, buildChatModelPriority } from "@/lib/ai-provider";
-import { isValidModelId } from "@/lib/ai-models";
-import { routeModel } from "@/lib/agent-router";
-import { buildSystemPrompt, type KPISnapshot } from "@/lib/diagnostic-prompt";
+import { authOptions } from "@/lib/auth/auth";
+import { getClientForModel, isAIModelUnavailable, buildChatModelPriority } from "@/lib/ai/ai-provider";
+import { isValidModelId } from "@/lib/ai/ai-models";
+import { routeModel } from "@/lib/ai/agent-router";
+import { buildSystemPrompt, type KPISnapshot } from "@/lib/ai/diagnostic-prompt";
 import { executeQuery } from "@/lib/db";
-import { AI_KPI_TYPES, AI_TREND_TYPES } from "@/lib/aiScope";
-import { stageLabel } from "@/lib/leadTimeStages";
+import { AI_KPI_TYPES, AI_TREND_TYPES } from "@/lib/ai/aiScope";
+import { stageLabel } from "@/lib/lead-time/leadTimeStages";
 import type OpenAI from "openai";
-import { LEAD_TIME_START_SQL, NDC_RECEIVED_AT_SQL } from "@/lib/leadTimeDefinition";
+import { LEAD_TIME_START_SQL, NDC_RECEIVED_AT_SQL } from "@/lib/lead-time/leadTimeDefinition";
 import { LT_TABLE, E2E_ROW_SQL, E2E_VALID_SQL, getLeadTimeAnalysisStats, getLeadTimeProcessBreakdown } from "@/lib/queries";
-import { prodDate, prodToday, prodYearStart } from "@/lib/productionDay"; // lead time rows with PLANT = the PO's last plant
+import { prodDate, prodToday, prodYearStart } from "@/lib/kpi/productionDay"; // lead time rows with PLANT = the PO's last plant
 
 // Allow up to 60 s on Vercel — tool calls to Snowflake + a streamed answer can exceed the default limit.
 export const maxDuration = 60;

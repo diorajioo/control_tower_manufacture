@@ -10,13 +10,13 @@ import {
   Plus, X, RotateCcw, Send, Check, Loader2, Mail, MessageSquare,
   Clock, AlertCircle, Lock, Shield,
 } from "lucide-react";
-import { Sidebar } from "@/components/dashboard/Sidebar";
-import { FloatingChat } from "@/components/dashboard/FloatingChat";
-import { cn } from "@/lib/utils";
-import { useI18n, type TranslationKey } from "@/lib/i18n";
+import { Sidebar } from "@/components/layout/Sidebar";
+import { FloatingChat } from "@/components/chat/FloatingChat";
+import { cn } from "@/lib/ui/utils";
+import { useI18n, type TranslationKey } from "@/lib/ui/i18n";
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { ToggleSelect } from "@/components/ui/ToggleSelect";
-import { ALERT_KPIS } from "@/lib/aiScope";
+import { ALERT_KPIS } from "@/lib/ai/aiScope";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 

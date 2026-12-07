@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth/auth";
 import { unstable_cache } from "next/cache";
 import { executeQuery } from "@/lib/db";
-import { loadModel, scoreActivePOs, type ActivePoRow } from "@/lib/riskScore";
+import { loadModel, scoreActivePOs, type ActivePoRow } from "@/lib/risk-score/riskScore";
 import { LT_TABLE } from "@/lib/queries"; // lead time rows with PLANT = the PO's last plant
 
 // Active POs released in the last 60 days that have not yet reached NDC (SEQ 45).

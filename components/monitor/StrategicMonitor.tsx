@@ -3,17 +3,17 @@
 import { withBase } from "@/lib/basePath";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Droplets, Gauge, Zap, Users } from "lucide-react";
-import { AlertPanel } from "@/components/dashboard/AlertPanel";
-import { TrendChart } from "@/components/dashboard/TrendChart";
-import { LeadTimeKPICard } from "@/components/dashboard/LeadTimeKPICard";
-import { OutputKPICard } from "@/components/dashboard/OutputKPICard";
-import { RegularKPICard } from "@/components/dashboard/RegularKPICard";
-import { AIRisksPanel } from "@/components/dashboard/AIRisksPanel";
-import { AISummary } from "@/components/dashboard/AISummary";
-import { SkeletonCard } from "@/components/dashboard/SkeletonCard";
-import { computeAlerts, type KPIAlert } from "@/lib/alerts";
-import { formatThousands } from "@/lib/utils";
-import { KpiHighlightTarget } from "@/components/ui/KpiHighlight";
+import { AlertPanel } from "@/components/overview/AlertPanel";
+import { TrendChart } from "@/components/overview/TrendChart";
+import { LeadTimeKPICard } from "@/components/kpi-cards/LeadTimeKPICard";
+import { OutputKPICard } from "@/components/kpi-cards/OutputKPICard";
+import { RegularKPICard } from "@/components/kpi-cards/RegularKPICard";
+import { AIRisksPanel } from "@/components/overview/AIRisksPanel";
+import { AISummary } from "@/components/overview/AISummary";
+import { SkeletonCard } from "@/components/layout/SkeletonCard";
+import { computeAlerts, type KPIAlert } from "@/lib/kpi/alerts";
+import { formatThousands } from "@/lib/ui/utils";
+import { KpiHighlightTarget } from "@/components/kpi-cards/KpiHighlight";
 
 interface KPIResponse {
   leadTime: {

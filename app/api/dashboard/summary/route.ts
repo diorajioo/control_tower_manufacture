@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { GROQ_MODEL_PRIORITY, isAIModelUnavailable, getClientForModel } from "@/lib/ai-provider";
+import { authOptions } from "@/lib/auth/auth";
+import { GROQ_MODEL_PRIORITY, isAIModelUnavailable, getClientForModel } from "@/lib/ai/ai-provider";
 import type Groq from "groq-sdk";
 import type OpenAI from "openai";
-import { KPI_RELATIONSHIPS, NARRATIVE_RULES, buildKpiContext } from "@/lib/kpiNarrative";
+import { KPI_RELATIONSHIPS, NARRATIVE_RULES, buildKpiContext } from "@/lib/ai/kpiNarrative";
 
 export const maxDuration = 60;
 

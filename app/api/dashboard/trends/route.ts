@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prodDay, prodToday, ymd } from "@/lib/productionDay";
+import { prodDay, prodToday, ymd } from "@/lib/kpi/productionDay";
 import { getServerSession } from "next-auth";
 import { unstable_cache } from "next/cache";
-import { authOptions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth/auth";
 import { getTrendKPIByPlant, type TrendGrain } from "@/lib/queries";
-import { parseOutputSel, type OutputSel } from "@/lib/outputSel";
+import { parseOutputSel, type OutputSel } from "@/lib/output/outputSel";
 
 function daysAgo(n: number): string {
   return ymd(prodDay(-n));

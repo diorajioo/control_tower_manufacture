@@ -1,11 +1,11 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { prodToday, prodYearStart } from "@/lib/productionDay";
+import { prodToday, prodYearStart } from "@/lib/kpi/productionDay";
 import { useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LayoutGrid, Clock, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/ui/utils";
 import { StrategicMonitor } from "@/components/monitor/StrategicMonitor";
 import { LeadTimeMonitor } from "@/components/monitor/LeadTimeMonitor";
 

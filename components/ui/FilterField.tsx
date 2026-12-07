@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/ui/utils";
 
 export const FIELD_LABEL = "block mb-0.5 text-[9.5px] font-bold uppercase tracking-[0.08em] text-slate-500";
 export const FIELD = "h-7 flex items-center gap-1.5 px-2.5 rounded-md border text-[11px] font-semibold transition-colors";

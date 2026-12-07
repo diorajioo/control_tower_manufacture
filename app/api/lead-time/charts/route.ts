@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prodToday, prodYearStart } from "@/lib/productionDay";
+import { prodToday, prodYearStart } from "@/lib/kpi/productionDay";
 import { getServerSession } from "next-auth";
 import { unstable_cache } from "next/cache";
-import { authOptions } from "@/lib/auth";
-import { dimsFromParams, type LtDims } from "@/lib/leadTimeFilters";
+import { authOptions } from "@/lib/auth/auth";
+import { dimsFromParams, type LtDims } from "@/lib/lead-time/leadTimeFilters";
 import { getLeadTimeWeekly, getLeadTimeWeeklyByPosition, getLeadTimeBySku, getLeadTimeByStageCategory, getLeadTimeTopSku } from "@/lib/queries";
 
 // Allow up to 60 s on Vercel — needed when Snowflake warehouse auto-resumes from suspension.

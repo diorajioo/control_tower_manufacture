@@ -1,8 +1,8 @@
-import type { OutputSel, OutputSelDim } from "@/lib/outputSel";
+import type { OutputSel, OutputSelDim } from "@/lib/output/outputSel";
 import { executeQuery } from "@/lib/db";
-import { activeDims, type LtDims } from "@/lib/leadTimeFilters";
-import { LEAD_TIME_START_SQL, NDC_RECEIVED_AT_SQL, NETT_ROW_SQL, NETT_START_AT_SQL, PO_CREATED_AT_SQL, PO_RELEASED_AT_SQL, LEAD_TIME_TARGET_DAYS } from "@/lib/leadTimeDefinition";
-import { prodDate, PROD_TODAY_SQL } from "@/lib/productionDay";
+import { activeDims, type LtDims } from "@/lib/lead-time/leadTimeFilters";
+import { LEAD_TIME_START_SQL, NDC_RECEIVED_AT_SQL, NETT_ROW_SQL, NETT_START_AT_SQL, PO_CREATED_AT_SQL, PO_RELEASED_AT_SQL, LEAD_TIME_TARGET_DAYS } from "@/lib/lead-time/leadTimeDefinition";
+import { prodDate, PROD_TODAY_SQL } from "@/lib/kpi/productionDay";
 
 interface QueryFilters {
   plant?: string;
@@ -774,7 +774,7 @@ export async function getYieldKPI(filters: QueryFilters) {
 // Plant = the plant of the row's form (OUTPUT_PLANT_SQL). SKU group is not in the datamart — it comes from the PO's
 // lead time rows.
 export type OutputGroupDim = "brand" | "variant" | "su_group";
-export type { OutputSel, OutputSelDim } from "@/lib/outputSel";
+export type { OutputSel, OutputSelDim } from "@/lib/output/outputSel";
 
 const OUTPUT_NOT_SET = "(Not set)";
 const FG_SEL_COL: Record<OutputSelDim, string> = {

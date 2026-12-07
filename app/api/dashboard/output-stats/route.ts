@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prodToday } from "@/lib/productionDay";
+import { prodToday } from "@/lib/kpi/productionDay";
 import { getServerSession } from "next-auth";
 import { unstable_cache } from "next/cache";
-import { authOptions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth/auth";
 import { getOutputStats } from "@/lib/queries";
-import { parseOutputSel } from "@/lib/outputSel";
-import { prevPeriod } from "@/lib/kpiData";
+import { parseOutputSel } from "@/lib/output/outputSel";
+import { prevPeriod } from "@/lib/kpi/kpiData";
 
 // Tactical → Output mini cards + donuts (total, trend vs prior period, SKU / PO counts, per plant, per form).
 // Follows the header filters, FG / Bulk and the Output cross-filter (fdim / fval) — CLAUDE.md → Chart cross-filter.
