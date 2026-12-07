@@ -21,6 +21,17 @@ interface KPISnapshot {
   oee: { value: number; trend: number | null };
 }
 
+// Output achievement (actual ÷ theoretical, %) — status pill on the Total & Achievement card (user, 2026-12-08).
+// ≥ 98% On Track · 95–98% At Risk · < 95% Off Track; above 100% stays On Track.
+export const OUTPUT_ACHIEVEMENT_THRESHOLDS = { onTrack: 98, atRisk: 95 } as const;
+
+export function outputAchievementStatus(pct: number | null): "on" | "risk" | "off" | null {
+  if (pct == null || !isFinite(pct)) return null;
+  if (pct >= OUTPUT_ACHIEVEMENT_THRESHOLDS.onTrack) return "on";
+  if (pct >= OUTPUT_ACHIEVEMENT_THRESHOLDS.atRisk) return "risk";
+  return "off";
+}
+
 const THRESHOLDS = {
   leadTime: {
     warning: 5,    // +5% MoM increase

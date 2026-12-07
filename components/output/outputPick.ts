@@ -48,3 +48,21 @@ export function pickOpacity(pick: OutputPick | null, own: OutputPickDim | Output
   if (!pick || !owns.includes(pick.dim)) return 1;
   return pick.value === value ? 1 : 0.35;
 }
+
+/** "YYYY-MM-DD" moved `years` back; 29 Feb becomes 28 Feb in a non-leap year. */
+function shiftDate(iso: string, years: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const yy = y - years;
+  const last = new Date(Date.UTC(yy, m, 0)).getUTCDate();
+  return `${yy}-${String(m).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
+}
+
+/** Same request one year earlier (vs Last year toggle): the date range moves back, every other filter stays. */
+export function priorYearParams(p: URLSearchParams, years = 1): URLSearchParams {
+  const q = new URLSearchParams(p);
+  const s = q.get("startDate"), e = q.get("endDate");
+  if (s) q.set("startDate", shiftDate(s, years));
+  if (e) q.set("endDate", shiftDate(e, years));
+  q.set("period", "Custom");
+  return q;
+}

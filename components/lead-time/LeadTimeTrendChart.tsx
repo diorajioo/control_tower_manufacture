@@ -7,7 +7,7 @@ import { LineDraw } from "@/components/charts/LineDraw";
 import { SERIES_OVERFLOW_COLOR, SERIES_TOTAL_COLOR } from "@/lib/ui/chartConfig";
 import {
   LINE_DEFAULTS, LineChartCard, LineLegend, LineTooltip,
-  evenWeekTicks, isolatedColor, rowsAtX, seriesColor, monthLabel, GRAIN_OPTIONS,
+  evenWeekTicks, isolatedColor, rowsAtX, seriesColor, monthLabel, isoWeekLabel, GRAIN_OPTIONS,
   makeActivePointsLayer, makeActiveLineLayer, type StandardSeries, type TrendGrain,
 } from "@/components/charts/StandardLine";
 import { ToggleSelect } from "@/components/ui/ToggleSelect";
@@ -29,15 +29,6 @@ const POSITION_ORDER = ["PO", "TIMBANG", "OLAH", "CUCI OLAH", "KEMAS 1", "KEMAS 
 function positionColor(position: string) {
   const i = POSITION_ORDER.indexOf(position);
   return i === -1 ? SERIES_OVERFLOW_COLOR : seriesColor(i);
-}
-
-/** ISO week label, e.g. "W23" */
-function isoWeekLabel(dateStr: string) {
-  const d = new Date(`${dateStr}T00:00:00Z`);
-  const day = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() + 4 - day);
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  return `W${Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)}`;
 }
 
 type Trend = LeadTimeChartData["trend"];

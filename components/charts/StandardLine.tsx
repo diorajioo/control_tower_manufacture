@@ -359,6 +359,15 @@ export function monthLabel(dateStr: string, withYear = false): string {
   return withYear ? `${name} ${y.slice(2)}` : name;
 }
 
+/** ISO week label from a week-start date "YYYY-MM-DD", e.g. "W23" (week of the date's Thursday). */
+export function isoWeekLabel(dateStr: string): string {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return `W${Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)}`;
+}
+
 /** Tick values for a weekly point axis: every even ISO week, thinned further when dense (Overview rule). */
 export function evenWeekTicks(labels: string[]): string[] {
   const even = labels.filter((l) => Number(l.replace(/^W/, "")) % 2 === 0);
