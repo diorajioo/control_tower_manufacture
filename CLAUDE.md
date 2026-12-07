@@ -6,6 +6,11 @@ Manufacturing KPI dashboard for PT Paracorp Group. Real-time data from Snowflake
 
 Tech: Next.js 16 (App Router, React 18) · Snowflake · Azure AD via NextAuth.js · Groq AI · Tailwind CSS · Nivo charts.
 
+## Moving to the DAI templates and Poros
+
+- Splitting this app into a backend and a frontend repository (the mandatory DAI stack: Express + Sequelize, React + Vite): follow `PORTING.md`. Inventory first, port to the new stack, never carry Next.js, the old Dockerfile or the old login along.
+- Putting this dashboard behind Poros: use the `connect-to-poros` skill (`.claude/skills/connect-to-poros/`). The step-by-step guide for people is `docs/connect-to-poros.md`.
+
 ## DAI Platform rules (Platform Team — do not remove)
 
 Deployed to the on-premises Kubernetes cluster by the DAI Platform team. The rules below come from the platform template (`paragon-is/dai/web-dashboard/control-tower-manufacture`) and summarise the Web Dashboard Deployment Workbook:
