@@ -66,7 +66,9 @@ export async function middleware(req: NextRequest) {
   }
 
   // ── 3. Rate limiting on API routes ────────────────────────────────────────────
-  if (pathname.startsWith("/api/")) {
+  // /api/auth/* (sign-in, callback, session) is left out: it shares no data, sign-in is Microsoft
+  // SSO (no password to guess), and dashboard traffic must never use up the budget and block a login.
+  if (pathname.startsWith("/api/") && !pathname.startsWith("/api/auth/")) {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
       ?? req.headers.get("x-real-ip")
       ?? "unknown";

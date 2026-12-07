@@ -239,7 +239,7 @@ All 6 models are available in the FloatingChat model picker.
 Implemented in `middleware.ts`:
 - `/api/chat`: 30 req/min per IP
 - `/api/dashboard/summary`: 10 req/min per IP
-- All other `/api/*`: 120 req/min per IP
+- All other `/api/*`: 120 req/min per IP (`/api/auth/*` is exempt, so dashboard traffic never blocks a sign-in)
 - `/api/debug/*`: blocked entirely in production
 
 ## Security Headers

@@ -76,7 +76,7 @@ function validateDate(d?: string): string | undefined {
 
 - `/api/chat`: 30 req/menit per IP (Groq + Snowflake cost protection)
 - `/api/dashboard/summary`: 10 req/menit per IP
-- `/api/*` lainnya: 120 req/menit per IP
+- `/api/*` lainnya: 120 req/menit per IP (kecuali `/api/auth/*` — login SSO tidak pernah kena limit)
 - `/api/debug/*` diblokir sepenuhnya di `NODE_ENV=production`
 
 ### Response headers — **Implemented** (`next.config.mjs`)
