@@ -47,16 +47,23 @@ app/                                # Next.js routes (URLs) — pages + API, not
     ├── notifications/ · settings/ · cron/notifications/ · cache/revalidate/
     └── auth/[...nextauth]/         # NextAuth (callback /api/auth/callback/azure-ad)
 
-components/                         # React components, one folder per feature
+components/                         # React components — one folder per METRIC, then shared folders (docs/OWNERSHIP.md)
+│   # ── metric folders: everything that shows one metric, on every page (Overview, Tactical, own page, Monitor)
+├── lead-time/                      # LeadTimeKPICard, LeadTimeCategoryCard, LeadTimeSection (Tactical), TacticalParetoChart,
+│                                   #   LeadTimeMonitor, charts, tables, histogram, box plot, sunburst, filter card, gauge bar
+├── output/                         # OutputKPICard, OutputSection (Tactical), OutputTrendChart, OutputCards, OutputPlantBar,
+│                                   #   OutputParetoChart, OutputPoTable, TopLineByOutputTable, OutputMixRow,
+│                                   #   useOutputStats, outputPick (cross-filter)
+├── productivity/                   # ProductivitySection (Tactical)
+├── oee/ · yield/                   # OEESection, YieldSection (Tactical placeholders)
+│   # ── shared folders: change them with the other metric owners
+├── tactical/                       # types (KPI, TacticalFilters, TacticalViewProps, Lead Time units) + TacticalCards
+│                                   #   (TKpiCard, DonutCard, PieChart, SectionHeading, ChartPlaceholder, tones)
+├── overview/                       # Overview page: AISummary, AIRisksPanel, AlertPanel, TrendChart, TacticalView (tabs only)
+├── kpi-cards/                      # card system: RegularKPICard, LiteKPICard, KpiCardParts, KpiOneLiner, KpiHighlight
 ├── layout/                         # Header, Sidebar, SidebarToggle, SecurityOverlay, SkeletonCard
-├── overview/                       # Overview page: AISummary, AIRisksPanel, AlertPanel, TrendChart, TacticalView
-├── kpi-cards/                      # RegularKPICard, LeadTimeKPICard, OutputKPICard, LiteKPICard, LeadTimeCategoryCard
-│                                   #   + KpiCardParts (card anatomy), KpiOneLiner, KpiHighlight
-├── lead-time/                      # every Lead Time visual (page, Tactical, Monitor): charts, tables, histogram,
-│                                   #   box plot, sunburst, filter card, gauge bar
-├── output/                         # OutputMixRow, outputPick (Output page + Tactical Output)
 ├── chat/                           # FloatingChat (every page)
-├── monitor/                        # StrategicMonitor, LeadTimeMonitor
+├── monitor/                        # StrategicMonitor
 ├── charts/                         # StandardLine + LineDraw — the line chart standard
 ├── ui/                             # shared controls: ToggleSelect, FilterField, SegmentedToggle, Fade, tooltips, …
 └── analytics/                      # AnalyticsBoot (OpenPanel)

@@ -21,7 +21,7 @@ import { LeadTimeSkuScatter, type LeadTimeChartData } from "@/components/lead-ti
 import { LeadTimeTopSkuChart } from "@/components/lead-time/LeadTimeTopSkuChart";
 import { LeadTimePlantTable, type PlantBreakdown, type PlantActivity } from "@/components/lead-time/LeadTimePlantTable";
 import type { StageStdPoint } from "@/components/lead-time/LeadTimeStageStdChart";
-import { TacticalParetoChart } from "@/components/overview/TacticalView";
+import { TacticalParetoChart } from "@/components/lead-time/TacticalParetoChart";
 import { LeadTimeFilterCard, type LtBasis, type LtScope, type LtUnit } from "@/components/lead-time/LeadTimeFilterCard";
 import { LeadTimeBoxPlot } from "@/components/lead-time/LeadTimeBoxPlot";
 import { LeadTimeSummaryCard, LeadTimeCompositionCard, type LtStats } from "@/components/lead-time/LeadTimeSummaryCards";

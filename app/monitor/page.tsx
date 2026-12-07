@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { LayoutGrid, Clock, X } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
 import { StrategicMonitor } from "@/components/monitor/StrategicMonitor";
-import { LeadTimeMonitor } from "@/components/monitor/LeadTimeMonitor";
+import { LeadTimeMonitor } from "@/components/lead-time/LeadTimeMonitor";
 
 type MonitorPage = "strategic" | "lead-time";
 

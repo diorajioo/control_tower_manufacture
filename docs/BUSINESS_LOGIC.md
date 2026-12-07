@@ -243,7 +243,7 @@ Classification comes from `CT_MANUF_LEADTIME.ACTIVITY_CATEGORY` (values `VA` / `
 
 Date column `PO_FG_DONE_DATE`, plant filter applied. Trend = % change vs previous period.
 
-**Card color is fixed, not rule-based** (`components/kpi-cards/LeadTimeCategoryCard.tsx`): Value-Added = green, NNVA = amber, Waste = red, Potential Saving = green. No status pill, no target; trend arrow follows the sign of the change vs previous period. "% dari total" = category / (VA + NNVA + Waste); Potential Saving shows WIP as % of Waste. Sparkline = monthly average per category (`getLeadTimeCompositionMonthly()`, month of `PO_FG_DONE_DATE`). Activities run in parallel, so VA + NNVA + Waste can exceed Gross Lead Time — values are raw durations, not shares of lead time.
+**Card color is fixed, not rule-based** (`components/lead-time/LeadTimeCategoryCard.tsx`): Value-Added = green, NNVA = amber, Waste = red, Potential Saving = green. No status pill, no target; trend arrow follows the sign of the change vs previous period. "% dari total" = category / (VA + NNVA + Waste); Potential Saving shows WIP as % of Waste. Sparkline = monthly average per category (`getLeadTimeCompositionMonthly()`, month of `PO_FG_DONE_DATE`). Activities run in parallel, so VA + NNVA + Waste can exceed Gross Lead Time — values are raw durations, not shares of lead time.
 
 **Lead Time page — Strategic charts** (`/api/lead-time/charts`, cached 1 h, tag `kpi`):
 
@@ -260,7 +260,7 @@ Date column `PO_FG_DONE_DATE`, plant filter applied. Trend = % change vs previou
 - Category filter (UNVA / NNVA / VA / All) keeps only that segment and re-sorts. Bars sorted descending; line = cumulative % of the shown total (right axis).
 - Date `PO_FG_DONE_DATE`, plant filter applied. Stage display names: `lib/lead-time/leadTimeStages.ts`.
 
-The rest of the Lead Time page (Top/Bottom SKU tables, on-time trend, SKU Pareto, Tactical/Operational views) and `components/monitor/LeadTimeMonitor.tsx` still use static mock data.
+The rest of the Lead Time page (Top/Bottom SKU tables, on-time trend, SKU Pareto, Tactical/Operational views) and `components/lead-time/LeadTimeMonitor.tsx` still use static mock data.
 
 ---
 

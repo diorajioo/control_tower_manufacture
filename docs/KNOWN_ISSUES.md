@@ -29,9 +29,9 @@ Remaining `npm audit` items: `postcss` 8.4.31 bundled inside Next (CSS build-tim
 
 **Status: Partially resolved (2026-09-25)**
 **Severity: High**
-**Area: `/lead-time` page, `components/monitor/LeadTimeMonitor.tsx`**
+**Area: `/lead-time` page, `components/lead-time/LeadTimeMonitor.tsx`**
 
-**Description:** The Lead Time page (`app/lead-time/page.tsx`) and Lead Time monitor (`components/monitor/LeadTimeMonitor.tsx`) use hardcoded static data. No Snowflake connection.
+**Description:** The Lead Time page (`app/lead-time/page.tsx`) and Lead Time monitor (`components/lead-time/LeadTimeMonitor.tsx`) use hardcoded static data. No Snowflake connection.
 
 **Expected:** Stage breakdown, VA/NNVA/UNVA analysis, Top SKU table, and all charts should pull from `CT_MANUF_LEADTIME`.
 
@@ -187,7 +187,7 @@ E2E is recomputed from the `CT_MANUF_E2E` columns (`QTY_KEMAS` ÷ upstream + dow
 
 **Status: Known (intentional difference)**
 **Severity: Low**
-**Area: `components/monitor/StrategicMonitor.tsx`, `components/monitor/LeadTimeMonitor.tsx`**
+**Area: `components/monitor/StrategicMonitor.tsx`, `components/lead-time/LeadTimeMonitor.tsx`**
 
 **Description:** Monitor components use `rounded-xl border-slate-200` while dashboard KPI cards use `rounded-lg border-[#EBEBEB]`. This is because monitor components were built with a slightly different styling to suit the denser, fullscreen monitor context.
 

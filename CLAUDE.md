@@ -170,6 +170,7 @@ For implementation details not covered by docs: read the source directly.
 | `docs/UI_UX.md` | Design system, page structure, components, Monitor layout |
 | `docs/TECHNICAL_DECISIONS.md` | Architecture decisions and superseded choices |
 | `docs/KNOWN_ISSUES.md` | Bugs, limitations, technical debt |
+| `docs/OWNERSHIP.md` | Folder per metric — who owns what, shared files, parallel work |
 | `docs/SECURITY.md` | Auth rules, API security, secrets checklist, incident response |
 | `docs/CHANGELOG.md` | Chronological project history |
 
@@ -217,7 +218,7 @@ For implementation details not covered by docs: read the source directly.
 - Full design system spec: `docs/UI_UX.md`.
 
 ### Data
-- Lead Time page: **all real data**. Analysis = `/api/lead-time/analysis` (Lead Time card, composition, sunburst — `components/lead-time/`) + trend; Pareto = `TacticalParetoChart` + `LeadTimePlantTable`; Ranking = Top 10 SKU + scatter. Analysis ends with the distribution histogram (`LeadTimeHistogram`, shared with Tactical) + `LeadTimePoTable` (`/api/lead-time/po-list`): click a bar → table = that bin's POs (`binOf()` = the SQL bin rule). Then `LeadTimePlantTable` and `LeadTimeLineSection` (bubble per line + SKU per line table, `/api/lead-time/lines`; click a bubble → table = that line). Lead Time filters select whole POs (`lib/lead-time/leadTimeFilters.ts`; `ltWhere()` / `ltBinds()` in every lead time query — use them in new ones). Sunburst rules: `components/lead-time/ProcessSunburst.tsx` header. The Lead Time Monitor (`components/monitor/LeadTimeMonitor.tsx`) is unchanged. POSITION codes → `stageLabel()`, ACTIVITY codes → `activityLabel()`, the 6 groups → `PROCESS_GROUPS` (`lib/lead-time/leadTimeStages.ts`).
+- Lead Time page: **all real data**. Analysis = `/api/lead-time/analysis` (Lead Time card, composition, sunburst — `components/lead-time/`) + trend; Pareto = `TacticalParetoChart` + `LeadTimePlantTable`; Ranking = Top 10 SKU + scatter. Analysis ends with the distribution histogram (`LeadTimeHistogram`, shared with Tactical) + `LeadTimePoTable` (`/api/lead-time/po-list`): click a bar → table = that bin's POs (`binOf()` = the SQL bin rule). Then `LeadTimePlantTable` and `LeadTimeLineSection` (bubble per line + SKU per line table, `/api/lead-time/lines`; click a bubble → table = that line). Lead Time filters select whole POs (`lib/lead-time/leadTimeFilters.ts`; `ltWhere()` / `ltBinds()` in every lead time query — use them in new ones). Sunburst rules: `components/lead-time/ProcessSunburst.tsx` header. The Lead Time Monitor (`components/lead-time/LeadTimeMonitor.tsx`) is unchanged. POSITION codes → `stageLabel()`, ACTIVITY codes → `activityLabel()`, the 6 groups → `PROCESS_GROUPS` (`lib/lead-time/leadTimeStages.ts`).
 - **AI scope**: AI Summary, AI Risks, Chat and alerts (incl. Teams) only cover metrics with data on a page — Lead Time, Output, Productivity. OEE / OPE, Yield Loss (bulk + pack), RFT and Energy are excluded until their cards show data; the lists live in `lib/ai/aiScope.ts`.
 - **Lead Time card note = AI draft with a number guard** (`lib/lead-time/leadTimeNote.ts`, `/api/lead-time/note`): the AI writes from the page's variables only; any number not among them → the code-written note stays. Use the same pattern for other AI text on cards.
 - **AI narrative (`lib/ai/kpiNarrative.ts`)**: Summary, AI Risks and Chat explain how one KPI drives another, not just read numbers. All three share `KPI_RELATIONSHIPS` (domain map), `NARRATIVE_RULES` and `buildKpiContext(kpi)` — which also adds lead time composition, top stages, upstream vs downstream and **Signals**: direction facts computed in code (e.g. "lead time and FG both rose") so the model cannot invert a link. Change the narrative there, not per prompt.
@@ -239,6 +240,8 @@ For implementation details not covered by docs: read the source directly.
 - Production: Vercel from branch `main`.
 
 ## Development Behavior
+
+**Folder per metric (since 2026-12-08, `docs/OWNERSHIP.md`):** each metric has its own folder — `components/lead-time/`, `components/output/`, `components/productivity/`, `components/oee/`, `components/yield/` (+ `lib/lead-time/`, `lib/output/`, `lib/queries/<metric>.ts`, `app/api/...` routes). New code for one metric goes in that metric's folder, never back into `TacticalView.tsx` (tabs only) or a page file (pages only arrange components). Shared folders (`components/tactical/`, `kpi-cards/`, `ui/`, `charts/`, `lib/queries/shared.ts` + `trends.ts`, `lib/ui/i18n.tsx`, `chartConfig.ts`) are used by every metric — change them carefully and say so.
 
 Before modifying code:
 1. Read the relevant `docs/` document for the area you're touching.

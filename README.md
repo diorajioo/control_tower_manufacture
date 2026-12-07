@@ -78,12 +78,13 @@ npx tsx scripts/checks/check-clickhouse-sql.ts   # after any query change: every
 | Folder | What |
 |---|---|
 | `app/` | Routes only: pages (`dashboard`, `lead-time`, `output`, `monitor`, `login`) and `api/` handlers |
-| `components/<feature>/` | `layout`, `overview`, `kpi-cards`, `lead-time`, `output`, `chat`, `monitor`, `charts` (line standard), `ui` (shared controls) |
+| `components/<metric>/` | One folder per metric: `lead-time`, `output`, `productivity`, `oee`, `yield` — every visual of that metric |
+| `components/<shared>/` | `tactical` (Tactical types + building blocks), `overview`, `kpi-cards`, `layout`, `chat`, `monitor`, `charts` (line standard), `ui` (shared controls) |
 | `lib/queries/` | Every SQL query, split by area; import from `@/lib/queries` |
 | `lib/<area>/` | `lead-time`, `output`, `kpi`, `ai`, `notifications`, `auth`, `warehouse` (Snowflake / ClickHouse), `risk-score`, `ui` |
 | `scripts/` | `checks/`, `dev/`, `risk-score/`, `presentation/` |
 
-Full tree: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) → Directory Structure.
+Full tree: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) → Directory Structure. Who owns which folder, and how to work on two metrics in parallel: [docs/OWNERSHIP.md](docs/OWNERSHIP.md).
 
 ## Documentation
 

@@ -5,12 +5,12 @@ import { useState, useEffect } from "react";
 import { Clock } from "lucide-react";
 import { FitToScreen } from "@/components/ui/FitToScreen";
 import { LiteKPICard } from "@/components/kpi-cards/LiteKPICard";
-import { LeadTimeCategoryCard } from "@/components/kpi-cards/LeadTimeCategoryCard";
+import { LeadTimeCategoryCard } from "@/components/lead-time/LeadTimeCategoryCard";
 import { LeadTimeTrendChart } from "@/components/lead-time/LeadTimeTrendChart";
 import { LeadTimeSkuScatter, type LeadTimeChartData } from "@/components/lead-time/LeadTimeCharts";
 import { LeadTimeStageChart } from "@/components/lead-time/LeadTimeStageChart";
 import { LeadTimeTopSkuChart } from "@/components/lead-time/LeadTimeTopSkuChart";
-import type { MonitorFilters } from "./StrategicMonitor";
+import type { MonitorFilters } from "../monitor/StrategicMonitor";
 import { KpiHighlightTarget } from "@/components/kpi-cards/KpiHighlight";
 import { LEAD_TIME_TARGET_DAYS } from "@/lib/lead-time/leadTimeDefinition";
 
