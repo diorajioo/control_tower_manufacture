@@ -56,8 +56,13 @@ logs/
 
 # ── Project (Control Tower Manufacturing) ─────────────────────
 .env.local
+# Next.js (legacy — no longer in use)
 .next/
 out/
+# Frontend build
+fe/dist/
+# Backend build
+be/dist/
 *.tsbuildinfo
 # Claude Code: keep local settings and private skills out, ship the platform skills
 .claude/*

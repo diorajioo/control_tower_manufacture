@@ -1,2 +1,6 @@
+packages:
+  - 'be'
+  - 'fe'
+
 allowBuilds:
   unrs-resolver: true
