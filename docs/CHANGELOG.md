@@ -4,6 +4,27 @@ Derived from git log and conversation history. Most recent changes first.
 
 ---
 
+## 2026-12-09 (later)
+
+### Changed
+- **Yield page rebuilt on the "CT Manufacturing Reference" design**: Bulk loss / Pack loss toggle (Pack loss = coming soon); per tab the reference metrics — Where the bulk goes (stage bar + loss tree with definitions), Bulk loss trend (loss columns + loss-rate lines, Daily → Yearly), Loss rate by plant with All plants, Consumption source mix, Loss rate distribution per FG order, Bulk sisa status, Orders needing a second look with **View POs** drawer (new checks: no consumption, more out than delivered, no actual netto), order list with server paging, search, sort and CSV export. Filters: MRP controller, Line, Order type, Consumption source, Packing type, Unit Tonnes / Kg. Removed from the first version: loss by reason bars, monthly loss by reason, top materials, loss by brand.
+- Cards in the Overview formats: loss rates = Strategic card with Target ≤ 3% (`bulkLossStatus()`, `lib/kpi/alerts.ts`), weights / counts = Tactical card.
+- Shared, additive: `RegularKPICard` optional `status` (target-based pill; prior line keeps the trend color), `TKpiCard` optional `hideStatus`; ClickHouse translator `DATE_TRUNC('quarter')` → `toStartOfQuarter`.
+- ClickHouse executor (`lib/warehouse/clickhouse.ts`, all pages): retries a dropped connection (`ECONNRESET`, `UND_ERR_SOCKET`, …) up to 2 times. Queries are readonly; HTTP / query errors and the 60 s timeout still fail at once.
+- Yield: the Bulk loss / Pack loss definitions show on hover of each toggle option (they are separate measures, not added up); the shared ⓘ and the "yield loss = bulk + pack" line are gone. Shared, additive: `SegmentedToggle` option `hint`, `InfoTooltip` `children` (hover target instead of the ⓘ).
+- Yield: filter definitions (MRP controller, Line, Order type, Consumption source, Packing type) show on hover of each filter label, the ⓘ on the filter card is gone (shared, additive: `SelectField` `hint`). Bulk loss trend: value labels (loss in the column, rate above the point) and a left axis that no longer repeats ticks; Loss rate by plant: All plants row only with more than one plant; Downstream Consumption footer = DIRECT (FG) · REFILL (refill).
+- **Overview Yield on real data (2c)**: Strategic Yield Loss card with Bulk loss / Pack loss toggle (`YieldKPICard`; bulk = end to end, (upstream + downstream loss) ÷ upstream consumption, target ≤ 3%; pack = No Data) and the Tactical Yield section (`YieldSection`: 4 Tactical cards, Bulk loss trend, Loss rate by plant, Open Yield page link; pack = coming soon). Both-stage helpers moved to `components/yield/yieldSummary.ts`; the weekly sparkline now carries week + consumption so stages add up week by week (cache keys `yield-upstream-v3` / `yield-downstream-v3`). Metric Trend "Yield Loss" and bulk loss alerts unchanged (2b).
+
+## 2026-12-09
+
+### Added
+- **Yield page `/yield`** (bulk loss, from the "Bulk Loss Monitoring Dashboard" mockup): tabs Overview / Upstream / Downstream, Yield filter card (order type, input source, brand), cross-filter from charts to the material / brand table and order list. Source: ClickHouse `datamart__manufacture.detail_upstream_bulk_loss` / `detail_downstream_bulk_loss` (added to the table allowlist). Queries `lib/queries/yield.ts`, APIs `/api/yield/{upstream,downstream,orders,options}`, UI `components/yield/`, rules `lib/yield/`. Sidebar Yield links to it; middleware guards `/yield`; analytics report `yield`. Formulas: `docs/BUSINESS_LOGIC.md` → 2c.
+- `scripts/checks/check-clickhouse-sql.ts` also translates every Yield query (both stages, filter card, every pick).
+
+### Changed
+- `DATE_ONLY_COLS` (`lib/queries/shared.ts`) includes `ACTUAL_FINISH_DATE` / `FG_ACTUAL_FINISH_DATE` (Date32, no production-day shift).
+- `.env.example`: ClickHouse database names in lowercase (`migration__control_tower`, `datamart__manufacture`) as `docs/ARCHITECTURE.md` requires.
+
 ## 2026-12-07
 
 ### Changed

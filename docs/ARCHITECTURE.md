@@ -109,6 +109,10 @@ scripts/                            # run with npx tsx <path>
 | `/api/lead-time/trend` | GET | Required | 1h | Lead Time Trend (total + per POSITION) at `grain=week\|month` — used when the chart is switched to Monthly |
 | `/api/dashboard/output-mix` | GET | Required | — | Tactical Output: FG released per `dim=brand\|variant\|su_group` (treemap) + top 10 SKU by released qty (`getOutputMix()`) |
 | `/api/dashboard/plants` | GET | Required | — | List of plant names for dropdown |
+| `/api/yield/upstream` | GET | Required | 1h | Yield page Upstream tab + Overview: totals (incl. materials, delivered, ready for packing), samples, reasons, checks, trend per `grain=day|week|month|quarter|year`, 10-week spark, buckets, sources, plants (`getYieldUpstream`) + prior-period totals. `orderType`, `source`, `line` |
+| `/api/yield/downstream` | GET | Required | 1h | Yield page Downstream tab + Overview: everything per packing type (DIRECT / REFILL) — reasons, bulk sisa, pcs, checks, trend per `grain`, spark, buckets, sources, plants (`getYieldDownstream`) + prior-period totals. `orderType`, `source`, `mrp`, `line`, `packingType` |
+| `/api/yield/orders` | GET | Required | 1h (CSV uncached) | Yield page order list: 50 orders per `page`, search `q`, `sort` / `dir`, cross-filter `pdim / pval / pstart / pend` (`getYieldOrders`); `format=csv` = every matching order (max 50,000, uncached: above the 2 MB cache entry limit). `stage=upstream|downstream` |
+| `/api/yield/options` | GET | Required | 1h | Yield filter card values: order types, consumption sources, MRP controllers, lines (`up:` / `dn:` prefixed), packing types |
 | `/api/dashboard/summary` | GET | Required | 5h | AI executive summary text |
 | `/api/chat` | POST | Required | — | Streaming AI chat with tool use |
 | `/api/notifications/teams` | POST | Required | — | Send Teams DM alert |

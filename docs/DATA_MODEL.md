@@ -113,6 +113,48 @@ Other columns used: `SNFG_COMPONENT_NAME` (FG process order → plant via `LT_TA
 
 ---
 
+### `DATAMART.MANUFACTURE.DETAIL_UPSTREAM_BULK_LOSS` (ClickHouse `datamart__manufacture`)
+
+Source for: Yield page, Upstream (since 2026-12-09). **One row per SFG process order**; 26,400 rows, finish 2026-01-05 → 2026-12-08. Quantities in **grams** (the app shows kg / t).
+
+| Column | Type | Description |
+|---|---|---|
+| `PROCESS_ORDER_NUMBER` | String | SFG process order |
+| `MATERIAL_NUMBER` / `MATERIAL_NAME` / `BATCH_NUMBER` | String | Bulk material and batch |
+| `FACTORY_NAME` | String | Plant (J1 / J2 / J4) |
+| `ORDER_TYPE_NAME` | String | Regular / Toll-In / Rework / Pilot Scale "… Order PTI Jatake" |
+| `CONSUMPTION_SOURCE_NAME` | String | Input source: SAP Consumption / FRO Consumption / Delivered / Target |
+| `ACTUAL_FINISH_DATE` | Date32 | **Date filter column** |
+| `CONSUMPTION_QUANTITY_IN_GRAM` | Float64 | Input |
+| `DELIVERED_QUANTITY_IN_GRAM`, `READY_FOR_PACKING_QUANTITY_IN_GRAM` | Float64 | Goods receipt; to packing |
+| `SAMPLE_RETAIN_STAB_…`, `SAMPLE_RND_…`, `ADHOC_INSPECTION_QUANTITY_IN_GRAM` | Int32 | Samples and inspection |
+| `TOTAL_BULK_LOSS_QUANTITY_IN_GRAM`, `TOTAL_BULK_LOSS_RATE` | Float64 | Loss (rate is a fraction per order, not used for totals) |
+| `BULK_LOSS_PRODUCTION_REJECT_IN_GRAM`, `…_ADHOC_REJECT_…`, `…_LOADING_UNLOADING_…` | Float64 | Loss reasons |
+
+Also: `MRP_CONTROLLER_NAME` (only "SFG Bulk" / "SFG Interm Bulk"), `STOCK_TYPE_NAME`, `LINE_NAME`, `LOAD_TIMESTAMP`.
+
+---
+
+### `DATAMART.MANUFACTURE.DETAIL_DOWNSTREAM_BULK_LOSS` (ClickHouse `datamart__manufacture`)
+
+Source for: Yield page, Downstream (since 2026-12-09). **One row per FG order (DIRECT) or per FG × refill order (REFILL)**; 25,272 rows for 23,759 FG orders (465 with refill). Quantities in grams; pcs where named.
+
+| Column | Type | Description |
+|---|---|---|
+| `FG_PROCESS_ORDER_NUMBER` | String | FG process order (repeats on refill rows) |
+| `PACKING_TYPE_NAME` | String | `DIRECT` / `REFILL` |
+| `FG_*` (material, batch, factory, MRP controller = brand, order type, consumption source, finish date) | — | FG order attributes; `FG_ACTUAL_FINISH_DATE` = **date filter column** |
+| `REFILL_*` | — | Refill order attributes and quantities (null on DIRECT rows) |
+| `FG_CONSUMPTION_QUANTITY_IN_GRAM` / `REFILL_CONSUMPTION_QUANTITY_IN_GRAM` | Float64 | Input (direct / refill) — FG value repeats on refill rows |
+| `FG_DELIVERED_QUANTITY_IN_PCS`, `FG_REJECT_QUANTITY_IN_PCS` | Float64 | FG pcs (repeat on refill rows → MAX per FG order) |
+| `TOTAL_BULK_LOSS_QUANTITY_IN_GRAM` | Float64 | Loss per row |
+| `BULK_LOSS_OVERFILL_…`, `…_FG_REJECT_…`, `…_LOADING_UNLOADING_…`, `…_BULK_SISA_REJECT_…`, `…_REFILL_NOT_CONSUMED_IN_GRAM` | Float64 | Loss reasons (add up to the total) |
+| `BULK_SISA_REUSED_IN_GRAM`, `BULK_SISA_PENDING_IN_GRAM` | Float64 | Leftover bulk, not loss |
+
+Rules for summing these rows: `docs/BUSINESS_LOGIC.md` → 2c. Not in Snowflake as far as known — the Yield page needs `DATA_SOURCE=clickhouse`.
+
+---
+
 ### `DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_FG_SAP`
 
 Source for: FG Output (pcs).

@@ -39,6 +39,36 @@ globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
         catch (e) { failures.push(`${name} ${sel.dim} [${period}]: ${(e as Error).message}`); }
       }
     }
+    // Yield page: both stages, the filter card and every cross-filter pick (lib/queries/yield.ts)
+    for (const stage of ["upstream", "downstream"] as const) {
+      const dims = {
+        orderType: "Regular Order PTI Jatake", source: "SAP Consumption", mrp: "Kahf", packingType: "DIRECT",
+        line: stage === "upstream" ? "up:PSM20" : "dn:PCP03",
+      };
+      const picks = [
+        null,
+        { dim: "period", value: "2026-03-01", label: "", start: "2026-03-01", end: "2026-03-31" },
+        { dim: "bucket", value: "0-5", label: "" }, { dim: "source", value: "Delivered", label: "" },
+        { dim: "check", value: "fallback", label: "" }, { dim: "check", value: "high", label: "" },
+        { dim: "check", value: "nocons", label: "" }, { dim: "check", value: "negpack", label: "" },
+        { dim: "check", value: "nonetto", label: "" },
+        { dim: "plant", value: "J2", label: "" }, { dim: "flow", value: "REFILL", label: "" },
+        { dim: "reason", value: "loadUnload", label: "" },
+      ] as const;
+      const checks: [string, () => Promise<unknown>][] = [
+        [`getYieldTotals ${stage}`, () => q.getYieldTotals(f, stage, dims)],
+        ...(["day", "week", "month", "quarter", "year"] as const).flatMap((g): [string, () => Promise<unknown>][] => [
+          [`getYieldUpstream ${g}`, () => q.getYieldUpstream(f, dims, g)],
+          [`getYieldDownstream ${g}`, () => q.getYieldDownstream(f, dims, g)],
+        ]),
+        ...picks.map((p): [string, () => Promise<unknown>] => [`getYieldOrders ${stage} ${p?.dim ?? "-"}`, () => q.getYieldOrders(f, stage, dims, p)]),
+        [`getYieldOrders ${stage} search+sort`, () => q.getYieldOrders(f, stage, dims, null, { q: "kahf", sort: "rate", dir: "asc", page: 2 })],
+      ];
+      for (const [name, run] of checks) {
+        try { calls++; await run(); }
+        catch (e) { failures.push(`${name} [${period}]: ${(e as Error).message}`); }
+      }
+    }
     for (const kpiType of ["leadtime", "upstream", "downstream", "e2e", "output", "oee", "rft", "bulkloss"])
       for (const grain of ["week", "month"] as const) {
         try { calls++; await q.getTrendKPIByPlant({ ...f, kpiType, grain }); }

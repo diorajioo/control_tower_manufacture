@@ -195,6 +195,29 @@ E2E is recomputed from the `CT_MANUF_E2E` columns (`QTY_KEMAS` ÷ upstream + dow
 
 ---
 
+## Yield page (`/yield`, 2026-12-09)
+
+**Status: Open** · **Area:** `lib/queries/yield.ts`, `components/yield/`
+
+- **ClickHouse only.** `DETAIL_UPSTREAM_BULK_LOSS` / `DETAIL_DOWNSTREAM_BULK_LOSS` exist in ClickHouse `datamart__manufacture`; they are not known in Snowflake. On Vercel production (`DATA_SOURCE=snowflake`) the Yield APIs fail and the page shows a "could not be loaded" banner. Works on Kubernetes staging (ClickHouse).
+- **Upstream J1 / J4 input looks too small** (YTD: J1 530 t, J4 361 t vs J2 21,257 t, with similar order counts); upstream has no J6. Shown as the datamart gives it — to check with the data owner (unit or consumption mapping?) before plants are compared.
+- **Downstream J6**: 49 orders at ~34% loss rate — small sample, check before reading it as a trend.
+- **Two bulk loss numbers.** The Overview Yield Loss card, the Tactical Yield section and the Yield page use the per-order datamart (2c, since 2026-12-09); the Overview Metric Trend "Yield Loss" and the bulk loss alerts still use `PRODUCTION_OUTPUT_OLAH_SAP` (theoretical − realization, 2b), so the card and the trend / alerts can disagree. The card's sparkline therefore does not open the Metric Trend. Moving the trend and alerts to 2c is not decided.
+- **Cross-filter narrows the order list only.** A chart click filters the order list of the tab; the other charts stay unfiltered (clicked item highlighted). The Overview tab has no click filter; its check cards open the PO list drawer.
+- **AI Summary / AI Risks & Recommendations** of the reference design are not built yet (next phase; needs a number guard like the Lead Time note and an update of the AI scope rule).
+- **Bulk sisa status** shows reused / pending / rejected only: the datamart does not split reused into finished / waiting QC / in production (the reference shows five statuses).
+- **ClickHouse connection drops.** Locally over VPN some queries fail with `ECONNRESET` / `UND_ERR_SOCKET` (network, not SQL). `lib/warehouse/clickhouse.ts` now retries a dropped connection up to 2 times (300 / 600 ms apart); HTTP errors, query errors and the 60 s timeout are not retried. If the network stays down, a page section still shows the error banner until refresh. Applies to every page.
+- **Prior period** is empty for YTD 2026 (data starts 2026-01-05) — cards say "No data" / "No Prior Data".
+- Upstream / downstream are not reconciled per batch: Total bulk loss adds the two stages.
+
+---
+
+## `/output` not in the middleware page guard
+
+**Status: Open** · **Severity: Low** — `middleware.ts` protects `/dashboard`, `/lead-time`, `/monitor`, `/yield` but not `/output`. The page itself redirects to /login and every Output API checks the session, so no data leaks; add `/output` to the list for consistency.
+
+---
+
 ## Placeholder Pages With Dead Nav Links
 
 **Status: Open (planned)**

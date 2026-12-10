@@ -50,7 +50,7 @@ const NAV_GROUPS: NavItem[][] = [
     { icon: Timer,       label: "Lead Time",           href: "/lead-time" },
     { icon: Package,     label: "Output",     href: "/output" },
     { icon: User,        label: "Productivity" },
-    { icon: ShieldCheck, label: "Yield" },
+    { icon: ShieldCheck, label: "Yield",      href: "/yield" },
     { icon: Zap,         label: "Energy" },
     { icon: Gauge,       label: "OEE" },
     { icon: Route,       label: "Root Cause Analysis" },

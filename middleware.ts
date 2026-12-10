@@ -46,7 +46,7 @@ export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   // ── 1. Protect the app pages — redirect to login if unauthenticated ──────────
-  if (["/dashboard", "/lead-time", "/monitor"].some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+  if (["/dashboard", "/lead-time", "/monitor", "/yield"].some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET, cookieName: SESSION_COOKIE });
     // Relative: behind the ingress the server only knows its own bind address (0.0.0.0:3000)
     // getToken only decodes the cookie (no callbacks), so the absolute 7-day limit is checked here too

@@ -25,6 +25,7 @@ export const REPORTS = [
   'dashboard_tactical',
   'lead_time',
   'output',
+  'yield',
   'monitor',
   'settings',
 ] as const;

@@ -95,6 +95,28 @@ bulk_loss_kg  = theoretical - realization  (only when theoretical > realization)
 
 **Target:** ≤ 3% (green), ≤ 5% (amber), > 5% (red/critical).
 
+#### 2c. Yield page — bulk loss per order (`/yield`, since 2026-12-09)
+**Tables:** `DATAMART.MANUFACTURE.DETAIL_UPSTREAM_BULK_LOSS` (date `ACTUAL_FINISH_DATE`) and `DETAIL_DOWNSTREAM_BULK_LOSS` (date `FG_ACTUAL_FINISH_DATE`); both Date32, so no 07:00 production-day cutoff. Code: `lib/queries/yield.ts`, rules shared with the UI in `lib/yield/yieldFilters.ts`. **Not the same source as 2b.** Since 2026-12-09 the Overview Strategic Yield Loss card (Bulk loss) and the Tactical Yield section use 2c too: end-to-end bulk loss rate = (upstream loss + downstream loss) ÷ **upstream consumption** (user decision 2026-12-09: downstream consumption is the same bulk filled again, so adding it to the divisor would count it twice; YTD 943.9 t ÷ 22,147.9 t = 4.26%). The same rule draws the Total line of the Bulk loss trend (All). The stages are not reconciled per batch, so short periods (day / week) can mix bulk made in one period with bulk filled in the next. The Overview Metric Trend "Yield Loss" and the bulk loss alerts still use 2b.
+
+```
+loss_rate = Σ loss ÷ Σ input × 100        (never an average of the per-order TOTAL_BULK_LOSS_RATE)
+```
+
+- **Upstream** (one row per SFG process order): input = `CONSUMPTION_QUANTITY_IN_GRAM`; loss = `TOTAL_BULK_LOSS_QUANTITY_IN_GRAM` = production reject + adhoc reject + loading unloading (adds up exactly). Loading unloading = input − delivered; delivered = ready for packing + samples (retain & stab, R&D) + adhoc inspection + rejects (residual 0, checked 2026-12-09).
+- **Downstream** (one row per FG order, or per FG × refill order for `PACKING_TYPE_NAME = 'REFILL'`): rows are summed per FG order. Input = `REFILL_CONSUMPTION_QUANTITY_IN_GRAM` on REFILL rows, `FG_CONSUMPTION_QUANTITY_IN_GRAM` on DIRECT rows — FG-level columns repeat on every refill row, so they are never summed across rows (pcs = MAX per FG order). Loss = overfill + FG reject + loading unloading + bulk sisa reject + refill not consumed (adds up exactly).
+- **Overfill g / pc** = Σ overfill ÷ Σ FG delivered pcs. **Bulk sisa status**: reused / pending (not loss) and rejected (loss, = the bulk sisa reject reason).
+- **Target**: loss rate ≤ 3% per stage (`BULK_LOSS_TARGET_PCT`, `bulkLossStatus()` in `lib/kpi/alerts.ts`): ≤ 3% On Track, ≤ 5% At Risk, above Off Track — same thresholds as the bulk loss alerts.
+- **Checks** ("Orders needing a second look", `CHECKS` in `lib/yield/yieldFilters.ts`):
+  - *Consumption fallback*: consumption source `Delivered` or `Target` (SAP and FRO consumption missing or below delivered → consumption = max(delivered, target)), so loss is understated. Downstream: the FG or the refill step.
+  - *No consumption at all* (upstream): `SAP_` and `FRO_CONSUMPTION_QUANTITY_IN_GRAM` both null.
+  - *More out than delivered* (upstream): `READY_FOR_PACKING_QUANTITY_IN_GRAM < 0`.
+  - *No actual netto* (downstream, DIRECT): `FG_AVG_NETTO_IN_GRAM` null → overfill 0, that loss sits in loading unloading.
+  - *High loss*: order rate > 50% upstream, > 30% downstream (30% still to agree with Factory).
+- **Buckets** (order rate, lo inclusive): upstream 0–1, 1–2, 2–5, 5–10, 10–50, > 50%; downstream 0–5, 5–10, 10–30, 30–50, > 50%.
+- **Materials** = distinct `MATERIAL_NUMBER` / `FG_MATERIAL_NUMBER`. **FG delivered (t)** = Σ per FG order of `FG_DELIVERED_QUANTITY_IN_GRAM`; the "Where the bulk goes" bar uses consumption − loss. **Reject pcs** = FG reject pcs + refill reject pcs.
+- **Plant** = `FACTORY_NAME` / `FG_FACTORY_NAME` (own column — not Output's plant-by-form rule). **Brand** = `FG_MRP_CONTROLLER_NAME` (downstream only).
+- YTD 2026-12-08: upstream 22,148 t input · 279.4 t loss · 1.26%; downstream 21,679 t input · 664.5 t loss · 3.07%.
+
 ---
 
 ### 3. Right First Time (RFT)

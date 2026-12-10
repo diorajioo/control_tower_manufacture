@@ -112,7 +112,7 @@ export function TacticalView(props: TacticalViewProps) {
             <ProductivitySection kpi={kpi} loading={loading} />
           </section>
           <section ref={setRef("yield")}>
-            <YieldSection />
+            <YieldSection tacticalFilters={props.tacticalFilters} />
           </section>
           <section ref={setRef("oee")}>
             <OEESection />

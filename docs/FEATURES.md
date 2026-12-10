@@ -12,10 +12,13 @@
 1. **AI Summary strip** — white card with AILabel gradient chip, 3-sentence executive summary, auto-generated from current KPI state.
 2. **Alert Panel** — shown only when there are active, undismissed alerts. Alert rows with dismiss (undo available 5 seconds).
 3. **KPI row 1** — 3-column grid: Lead Time (`LeadTimeKPICard`) · Output (`OutputKPICard`) · Productivity (`RegularKPICard`, toggle E2E / Mixing / Filpac, all real data). Row 2 OEE card has an OEE / OEE SKU toggle (OEE SKU locked; OEE still no data).
-4. **KPI row 2** — 3-column grid: OEE · Yield Loss · Energy (`RegularKPICard`, no data yet).
+4. **KPI row 2** — 3-column grid: OEE · **Yield Loss** · Energy (`RegularKPICard`; OEE and Energy no data yet). **Yield Loss** (`components/yield/YieldKPICard.tsx`, since 2026-12-09) has a **Bulk loss / Pack loss** toggle, each option defined on hover. Bulk loss = (upstream + downstream loss) ÷ upstream consumption, end to end (ClickHouse `detail_*_bulk_loss`, same data and rule as `/yield` → Overview "All"), Target ≤ 3% with On Track / At Risk / Off Track from the target (`bulkLossStatus()`), vs prior period, 10-week sparkline (both stages added week by week), footer = upstream · downstream rate. Pack loss = No Data, Target ≤ 1% (CT_MANUF_KEMAS not connected). The sparkline does not open the Metric Trend: its Yield Loss metric still uses the older `OLAH_SAP` source (2b).
    All six use the KPI Card standard (label ⓘ · value · target line · status pill On Track / At Risk / Off Track · prior-period line · sparkline · AI one-liner · "Open page →" footer, `docs/UI_UX.md`) at `compact` size so three fit per row; no-data cards keep every row. Clicking a sparkline switches the trend chart to that KPI.
 5. **Trend + AI Risks** — 2fr / 1fr grid: TrendChart (Standard Line Chart, SPC markers; header = Metric ▾ · Overall / By plant · Weekly / Monthly ▾) + AIRisksPanel.
    - **Planned:** Quarterly grain in the Weekly / Monthly dropdown (all trend charts).
+
+### Tactical view — Yield section
+`components/yield/YieldSection.tsx` (since 2026-12-09): heading **Yield** + Bulk loss / Pack loss toggle (hover = definition) + **Open Yield page →**. Bulk loss: 4 Tactical cards (`TKpiCard`) — Total bulk loss (t, upstream + downstream) · Bulk loss rate (end to end: total loss ÷ upstream consumption; footer = target ≤ 3% · loss of upstream consumption) · Upstream loss rate · Downstream loss rate (each with 10-week sparkline, vs prior period) — then Bulk loss trend (All / Upstream / Downstream, Daily → Yearly, value labels) + Loss rate by plant, the same components and data as `/yield` → Overview (all orders; the Yield filter card is not here). Pack loss = "Pack loss data coming soon" box. Combined numbers: `components/yield/yieldSummary.ts`.
 
 ### Tactical view — Output section
 FG / Bulk toggle · 3 cards (Total & Achievement · SKU & PO · Output per Plant — plant of the row's form, since 2026-11-02) · Output trend + Top Line by Output table (Line filter in its header — rows only, the section filters still apply) · **Output per Brand treemap + Top SKU by Output table** (`OutputMixRow`, `/api/dashboard/output-mix`, real data, FG only). Treemap: Group by ▾ Brand / Variant / SKU group; tile = FG released (Σ QUANTITY, FG datamart), shade = share (darker = larger, Paragon Blue tints — no health colors until targets exist); top 15 groups, caption "Top n of N · x% of FG released" when cut; tooltip = FG released · share · POs. Its height follows the SKU table (no fixed height). Top SKU table: top 10 by qty, sortable; Theoretical and Gap show "—" until planning data is connected.
@@ -52,6 +55,34 @@ FG / Bulk toggle · 3 cards (Total & Achievement · SKU & PO · Output per Plant
 
 ### User interactions
 - Monitor button: navigates to `/monitor?page=lead-time` (Lead Time Monitor unchanged)
+
+---
+
+## Yield Page (`/yield`)
+
+**Status: Implemented — real data (2026-12-09), ClickHouse only.** Layout and metrics follow the **"CT Manufacturing Reference"** design (Yield page; user decision 2026-12-09). AI Summary / AI Risks panels of the reference: next phase (not built).
+
+Bulk loss and pack loss are **separate measures with their own definitions** (they are not added up). A **Bulk loss / Pack loss** toggle sits on top; **Pack loss = "Coming soon"** card (definition, source and layout still to agree). Bulk loss has two stages: **upstream** = SFG bulk processing, **downstream** = FG packing (DIRECT, or REFILL via refill orders). Formulas: `docs/BUSINESS_LOGIC.md` → 2c. Data: `DETAIL_UPSTREAM_BULK_LOSS` / `DETAIL_DOWNSTREAM_BULK_LOSS` (`docs/DATA_MODEL.md`).
+
+### Filters
+- Header filters (Period · Start / End date · Plant · Apply). Plant = the order's factory.
+- **Yield filter card** (`components/yield/YieldParts.tsx`, applies at once): MRP controller (FG orders only → downstream) · Line (mixing lines filter upstream, packing lines downstream; values `up:` / `dn:` prefixed) · Order type · Consumption source · Packing type (Downstream tab only) · Reset · **Unit Tonnes / Kg** (every weight on cards and charts). Values from `/api/yield/options`. Each filter explains itself when its label is hovered (dotted underline; `SelectField` `hint`) — no ⓘ on the card.
+
+### Cards (Overview card formats)
+- Row 1 = loss only, **Strategic card** (`RegularKPICard`): Total bulk loss ("Target not defined", status from the trend — a rise is bad — 10-week loss sparkline) and the loss rates (value %, **Target ≤ 3%**, status from the target — `bulkLossStatus()` in `lib/kpi/alerts.ts`: ≤ 3% On Track, ≤ 5% At Risk, above Off Track — 10-week loss-rate sparkline).
+- Rows below = volumes and counts, **Tactical card** (`TKpiCard`, `hideStatus`): value, change vs prior period, note in the footer.
+- Each toggle option shows its own definition on hover (bulk loss: kg lost in processing and filling ÷ consumption, target ≤ 3%; pack loss: rejected / returned qty ÷ total packed, target ≤ 1%) — no separate ⓘ.
+
+### Tabs
+- **Overview** — Total bulk loss · **Bulk loss rate** (all stages, end to end: total loss ÷ upstream consumption) · Upstream loss rate · Downstream loss rate / SFG orders · SFG materials · FG orders · FG materials · **Where the bulk goes** (one block per stage, text heading + divider between stages: ready for packing · samples & inspection · loss, then the loss split by loss tree; hover = definition + formula) · **Bulk loss trend** (loss columns + loss-rate line on the right axis; value labels — loss inside each column, rate above each point — while columns are ≥ 26 px wide; Stage **All = one Total column and one Total line** (total loss ÷ upstream consumption, end to end, Paragon Blue) / Upstream / Downstream; Daily · Weekly · Monthly · Quarterly · Yearly) · Loss rate by plant (Upstream / Downstream; + All plants row only when more than one plant is shown) · **Orders needing a second look** (upstream fallback, upstream > 50%, downstream fallback, downstream > 30%; ⓘ = rule, **View POs** = PO list drawer).
+- **Upstream** — Total bulk loss · Loss rate · Consumption / Delivered · Ready for packing · SFG orders · SFG materials · Where the bulk goes · Bulk loss trend · Loss rate by plant · Consumption source mix · Orders needing a second look (consumption fallback, no consumption at all, more out than delivered, loss > 50%) · Order list.
+- **Downstream** — Total bulk loss · Loss rate · Consumption (footer: DIRECT from FG consumption · REFILL from refill consumption) / FG delivered (t) · FG orders · FG materials / FG delivered (pcs) · Reject tidak layak pakai (pcs) · Refill not consumed · Avg overfill (g / pc) · Where the bulk goes per packing type (DIRECT, REFILL) · Bulk loss trend (All = DIRECT + REFILL as one column and one line / DIRECT / REFILL) · Loss rate by plant (DIRECT / REFILL) · Loss rate distribution per FG order (100% bar per packing type) · Bulk sisa status (reused / rejected / pending) · Orders needing a second look (consumption fallback, no actual netto, loss > 30%) · Order list.
+
+### User interactions
+- **Cross-filter (stage tabs):** click a loss-tree part, a trend column (period), a plant, a consumption source or a distribution bucket → the tab's order list shows only those orders. Chip "Order list filtered by … ✕", same click again or Esc clears it; tab or filter change clears it. Charts stay unfiltered (the clicked item stays highlighted, the rest dim).
+- **Order list**: every order in the filters, 50 per page (server paging), largest loss first, click a header to sort (server), search PO / material / batch / line, **Export CSV** (all matching orders, max 50,000).
+- **View POs** (any check card): drawer with that check's orders, the rule and its code, "Why flagged" column, paging, search, sort, CSV. Esc / × / click outside closes it.
+- APIs: `/api/yield/upstream`, `/api/yield/downstream` (bundle + prior period totals, `grain=day|week|month|quarter|year`), `/api/yield/orders` (`stage`, pick `pdim/pval/pstart/pend`, `page`, `q`, `sort`, `dir`, `format=csv`), `/api/yield/options`.
 
 ---
 
@@ -210,6 +241,6 @@ Only **critical** alerts are auto-sent to Teams via Graph API.
 
 These Sidebar items are shown and hoverable but do nothing on click ("Coming soon" tooltip) until their pages exist:
 
-Alert Center · Output · Productivity · Yield · Energy · OEE · Root Cause Analysis · Reports · AI Fusion · User Management · Guide
+Alert Center · Productivity · Energy · OEE · Root Cause Analysis · Reports · AI Fusion · User Management · Guide
 
 To enable one, add its `href` in `NAV_GROUPS` / `FOOTER_ITEMS` in `components/layout/Sidebar.tsx`.

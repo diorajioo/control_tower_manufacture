@@ -11,7 +11,8 @@ owner before you change it.
 | **Lead Time** | `lead-time/` — KPI card, category card, Tactical section (`LeadTimeSection`), Pareto (`TacticalParetoChart`), Monitor, every Lead Time page chart and table | `lead-time/` — definition (start, end, 13-day target), filters, stages, card note | `leadTime.ts`, `leadTimePage.ts` | `lead-time/*` | `lead-time/` |
 | **Output** | `output/` — KPI card, Tactical section (`OutputSection`), trend, mini cards, per plant, Pareto, PO table, top line table, brand treemap, `useOutputStats`, `outputPick` (cross-filter) | `output/` — `outputSel` | `output.ts`, `outputRows.ts` | `dashboard/output-*`, `output/po-list` | `output/` |
 | **Productivity** | `productivity/` — Tactical section | — | `productivity.ts` | via `dashboard/kpi`, `dashboard/trends` (shared) | — |
-| **OEE**, **Yield** | `oee/`, `yield/` — Tactical placeholders | — | `quality.ts` | via `dashboard/kpi` (shared) | — |
+| **Yield** (bulk loss page) | `yield/` — Yield page tabs (`YieldOverview`, `YieldUpstream`, `YieldDownstream`), `YieldCards`, `YieldVisuals`, `YieldBar`, `YieldTrendChart`, `YieldTable`, `YieldParts`, `useYield`; `YieldSection` = Tactical placeholder | `yield/` — `yieldFilters` (picks, buckets, reasons, checks), `yieldFormat` | `yield.ts` (card + trend still in `quality.ts`) | `yield/*` | `yield/` |
+| **OEE** | `oee/` — Tactical placeholder | — | `quality.ts` | via `dashboard/kpi` (shared) | — |
 
 ## Shared — coordinate before changing
 

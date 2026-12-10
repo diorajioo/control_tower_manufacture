@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useI18n } from "@/lib/ui/i18n";
 import { useRouter } from "next/navigation";
-import { Droplets, Gauge, Zap, Users } from "lucide-react";
+import { Gauge, Zap, Users } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { SecurityOverlay } from "@/components/layout/SecurityOverlay";
@@ -20,6 +20,7 @@ import { FloatingChat } from "@/components/chat/FloatingChat";
 import { OutputKPICard } from "@/components/output/OutputKPICard";
 import { LeadTimeKPICard } from "@/components/lead-time/LeadTimeKPICard";
 import { RegularKPICard } from "@/components/kpi-cards/RegularKPICard";
+import { YieldKPICard } from "@/components/yield/YieldKPICard";
 import { type StageStdPoint } from "@/components/lead-time/LeadTimeStageStdChart";
 import { type PlantBreakdown, type PlantActivity } from "@/components/lead-time/LeadTimePlantTable";
 import { TacticalView } from "@/components/overview/TacticalView";
@@ -483,18 +484,11 @@ export default function DashboardPage() {
                   />
                 </KpiHighlightTarget>
 
-                {/* Yield Loss — no data yet (CT_MANUF_KEMAS not connected) */}
+                {/* Yield Loss — Bulk loss (ClickHouse detail_*_bulk_loss, same as /yield) / Pack loss (not connected yet) */}
                 <KpiHighlightTarget id="yield">
-                  <RegularKPICard
+                  <YieldKPICard
                     compact
-                    noData
-                    inverse
-                    label="Yield Loss"
-                    icon={<Droplets size={13} color="#f59e0b" strokeWidth={1.75} />}
-                    value="—"
-                    unit="%"
-                    info="Bulk and pack loss as % of input. No data yet: CT_MANUF_KEMAS not connected."
-                    targetText="Target ≤ 3%"
+                    filters={{ plant: filters.plant, startDate: filters.startDate, endDate: filters.endDate, period: filters.period }}
                   />
                 </KpiHighlightTarget>
 

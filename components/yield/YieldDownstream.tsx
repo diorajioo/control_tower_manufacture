@@ -1,0 +1,135 @@
+"use client";
+
+import { useState } from "react";
+import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
+import { YieldCard, CheckCards } from "@/components/yield/YieldParts";
+import { FigureCard, LossRateCard, LossWeightCard } from "@/components/yield/YieldCards";
+import { YieldTrendChart, type TrendSeries } from "@/components/yield/YieldTrendChart";
+import {
+  BulkSisaCard, DistributionCard, OrderTable, PlantRateCard, WhereBulkGoesCard, type FlowSection,
+} from "@/components/yield/YieldVisuals";
+import {
+  CHECKS, FLOW_BAR_COLORS, FLOW_COLORS, NAVY, STAGE_LOSS_COLORS, type CheckDef, type YieldGrain, type YieldPick,
+} from "@/lib/yield/yieldFilters";
+import { fmtInt, fmtPct, rateOf } from "@/lib/yield/yieldFormat";
+import { SERIES_TOTAL_COLOR } from "@/lib/ui/chartConfig";
+import { TOTAL_BAR_COLOR, sumByDate } from "@/components/yield/yieldSummary";
+import { useWeight, type DownstreamData, type OrdersData, type OrdersQuery } from "@/components/yield/useYield";
+
+// Yield → Bulk loss → Downstream tab (FG packing), split by packing type: DIRECT (bulk → FG) and REFILL
+// (bulk → refill → FG). Clicking the loss tree, a trend column, a plant, a distribution bucket or a packing type
+// narrows the order list at the bottom.
+
+const FLOWS = ["DIRECT", "REFILL"] as const;
+
+export function YieldDownstream({ data, loading, grain, onGrain, pick, onPick, orders, ordersLoading, query, onQuery, csvUrl, onView }: {
+  data: DownstreamData | null; loading: boolean; grain: YieldGrain; onGrain: (g: YieldGrain) => void;
+  pick: YieldPick | null; onPick: (p: YieldPick) => void;
+  orders: OrdersData | null; ordersLoading: boolean; query: OrdersQuery; onQuery: (q: OrdersQuery) => void; csvUrl: string;
+  onView: (def: CheckDef) => void;
+}) {
+  const w = useWeight();
+  const [flowView, setFlowView] = useState<"all" | (typeof FLOWS)[number]>("all");
+  const t = data?.totals, prev = data?.prev;
+  const flows = data?.flows ?? [];
+  const fl = (k: string) => flows.find((f) => f.key === k);
+  const direct = fl("DIRECT"), refill = fl("REFILL");
+  const sum = (fn: (f: (typeof flows)[number]) => number) => flows.reduce((a, f) => a + fn(f), 0);
+  const overfillKg = sum((f) => f.reasons.overfill ?? 0);
+  const refillNcKg = sum((f) => f.reasons.refillNotUsed ?? 0);
+  const both = (fn: (f: (typeof flows)[number]) => number | string) => `${direct ? fn(direct) : 0} DIRECT · ${refill ? fn(refill) : 0} REFILL`;
+
+  const sections: FlowSection[] = flows.filter((f) => f.inKg > 0).map((f) => ({
+    id: f.key, stage: "downstream", band: `${f.key} · ${w.fmt(f.inKg)} consumed · ${fmtInt(f.orders)} orders`,
+    inKg: f.inKg, lossKg: f.lossKg, reasons: f.reasons,
+    segments: [
+      { key: "fg", label: "FG delivered", kg: f.inKg - f.lossKg, color: NAVY },
+      { key: "loss", label: "Loss", kg: f.lossKg, color: STAGE_LOSS_COLORS.downstream },
+    ],
+  }));
+
+  // All = DIRECT + REFILL in one column and one line (the stage's loss rate); a packing type = that one only
+  const trendSeries: TrendSeries[] = flowView === "all"
+    ? [{ id: "total", label: "Total", barColor: TOTAL_BAR_COLOR, lineColor: SERIES_TOTAL_COLOR, points: sumByDate(data?.trend ?? []) }]
+    : [{ id: flowView, label: flowView, barColor: FLOW_BAR_COLORS[flowView], lineColor: FLOW_COLORS[flowView], points: (data?.trend ?? []).filter((p) => p.flow === flowView) }];
+
+  const checkCount: Record<string, number | null> = data
+    ? { fallback: sum((f) => f.checks.fallback), nonetto: sum((f) => f.checks.nonetto), high: sum((f) => f.checks.high) }
+    : { fallback: null, nonetto: null, high: null };
+  const checkDetail: Record<string, string> = {
+    fallback: both((f) => fmtInt(f.checks.fallback)),
+    nonetto: `${fmtInt(direct?.checks.nonetto ?? 0)} DIRECT · – REFILL`,
+    high: both((f) => fmtInt(f.checks.high)),
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-3">
+        <LossWeightCard
+          label="Total bulk loss" valueKg={t?.lossKg} prevKg={prev?.lossKg} unit={w.unit} fmtNum={(kg) => w.num(kg)} loading={loading}
+          spark={data?.spark.lossKg.map((v) => w.val(v))}
+          info="Bulk lost in packing: loading unloading, overfill, bulk sisa reject, FG reject and refills not consumed."
+          footerRight={data ? both((f) => w.fmt(f.lossKg)) : undefined}
+        />
+        <LossRateCard
+          label="Loss rate" loading={loading} totals={t} prev={prev} spark={data?.spark.rates}
+          info="Σ bulk loss ÷ Σ consumption of the FG orders finished in the period (DIRECT + REFILL). Never an average of order rates."
+          footerRight={data ? both((f) => fmtPct(rateOf(f.lossKg, f.inKg), 1)) : undefined}
+        />
+      </div>
+      <div className="grid grid-cols-4 gap-3">
+        <FigureCard label="Consumption" value={w.num(t?.inKg ?? 0)} unit={w.unit} cur={t?.inKg} prev={prev?.inKg} loading={loading}
+          footer={data ? `${w.fmt(direct?.inKg ?? 0)} DIRECT (FG) · ${w.fmt(refill?.inKg ?? 0)} REFILL (refill)` : undefined} />
+        <FigureCard label="FG delivered" value={w.num(t?.deliveredKg ?? 0)} unit={w.unit} cur={t?.deliveredKg} prev={prev?.deliveredKg} loading={loading} footer="pcs × net weight" />
+        <FigureCard label="FG orders" value={fmtInt(t?.orders ?? 0)} cur={t?.orders} prev={prev?.orders} loading={loading} footer={data ? both((f) => fmtInt(f.orders)) : undefined} />
+        <FigureCard label="FG materials" value={fmtInt(t?.materials ?? 0)} cur={t?.materials} prev={prev?.materials} loading={loading} footer={data ? both((f) => fmtInt(f.materials)) : undefined} />
+      </div>
+      <div className="grid grid-cols-4 gap-3">
+        <FigureCard label="FG delivered" value={fmtInt(t?.deliveredPcs ?? 0)} unit="pcs" cur={t?.deliveredPcs} loading={loading} footer="fg_delivered_quantity_in_pcs" />
+        <FigureCard label="Reject tidak layak pakai" value={fmtInt(t?.rejectPcs ?? 0)} unit="pcs" cur={t?.rejectPcs} loading={loading} footer="Refill + FG reject pcs" />
+        <FigureCard label="Refill not consumed" value={w.num(refillNcKg, 2)} unit={w.unit} cur={data ? refillNcKg : null} loading={loading}
+          footer={`${fmtInt(refill?.refillNotUsedOrders ?? 0)} refill orders`} />
+        <FigureCard label="Avg overfill" value={t?.deliveredPcs ? ((overfillKg * 1000) / t.deliveredPcs).toFixed(2) : "—"} unit="g / pc"
+          cur={data ? overfillKg : null} loading={loading} footer="Actual netto − net weight" />
+      </div>
+
+      <WhereBulkGoesCard
+        title="Where the bulk goes, per packing type" hint="Each packing type's consumption = 100% · hover a loss part for its definition · click it to list its orders"
+        sections={sections} loading={loading} pick={pick} onPick={onPick}
+        note="REFILL: overfill, refill reject, loading unloading and bulk sisa reject happen in step 1 (refill); refill not consumed between steps; FG reject and loading unloading also in step 2 (assembly)."
+      />
+
+      <YieldTrendChart
+        series={trendSeries} grain={grain} onGrain={onGrain} loading={loading} pick={pick} onPick={onPick}
+        toggle={(
+          <SegmentedToggle<"all" | (typeof FLOWS)[number]> ariaLabel="Packing type" value={flowView} onChange={setFlowView}
+            options={[{ key: "all", label: "All" }, { key: "DIRECT", label: "DIRECT" }, { key: "REFILL", label: "REFILL" }]} />
+        )}
+      />
+
+      <div className="grid grid-cols-2 gap-4">
+        <PlantRateCard
+          loading={loading} pick={pick} onPick={onPick}
+          series={FLOWS.map((k) => ({
+            id: k, label: k, color: FLOW_COLORS[k],
+            rows: (data?.plants ?? []).filter((p) => p.flow === k),
+            total: { inKg: fl(k)?.inKg ?? 0, lossKg: fl(k)?.lossKg ?? 0 },
+          }))}
+        />
+        <DistributionCard buckets={data?.buckets ?? null} flows={flows} loading={loading} pick={pick} onPick={onPick} />
+      </div>
+
+      <BulkSisaCard
+        reusedKg={sum((f) => f.reusedKg)} pendingKg={sum((f) => f.pendingKg)} rejectedKg={sum((f) => f.reasons.sisaReject ?? 0)} loading={loading}
+      />
+
+      <YieldCard title="Orders needing a second look" hint="DIRECT / REFILL · hover ⓘ for the rule · View POs for the list" loading={loading}>
+        <CheckCards onView={(i) => onView(i.def)} items={CHECKS.downstream.map((def) => ({ def, count: checkCount[def.key], sub: def.owner, detail: checkDetail[def.key] }))} />
+      </YieldCard>
+
+      <YieldCard title="Order list" hint="One row per FG order (refill rows summed) · all orders in the filters · sorted by loss (kg), largest first" loading={ordersLoading}>
+        <OrderTable stage="downstream" data={orders} loading={ordersLoading} query={query} onQuery={onQuery} csvUrl={csvUrl} />
+      </YieldCard>
+    </div>
+  );
+}

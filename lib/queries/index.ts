@@ -7,5 +7,6 @@ export * from "./productivity";
 export * from "./trends";
 export * from "./meta";
 export * from "./leadTimePage";
+export * from "./yield";
 export { LT_TABLE } from "./shared";
 export type { LtScopeArg, LtMetricArg, TrendGrain } from "./shared";
