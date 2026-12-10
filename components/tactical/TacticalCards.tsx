@@ -84,12 +84,14 @@ interface TKpiCardProps {
   gaugePoStageLabel?: string;
   /** Unit of the target delta / sub-label when ltDays is set */
   ltUnit?: LtUnit;
+  /** No status dot — for figures where up / down is neither good nor bad (volumes, counts) */
+  hideStatus?: boolean;
 }
 
 export function TKpiCard({
   label, value, unit, trend = null, inverse = false,
   sparkline, sparkUnit, ltDays, deltaAbsValue, deltaUnit, subLabel, footerLeft, noData = false,
-  gaugeCounts, gaugePoCount, gaugePoStageLabel, ltUnit = "days",
+  gaugeCounts, gaugePoCount, gaugePoStageLabel, ltUnit = "days", hideStatus = false,
 }: TKpiCardProps) {
   const resolvedKey: ToneKey =
     noData || value === null ? "neutral" :
@@ -156,7 +158,7 @@ export function TKpiCard({
                   </span>
                 );
               })() : !noData && trend !== null && (
-                <span style={{ fontSize: 11.5, fontWeight: 700, color: trendGood ? "#067647" : "#d92d20", fontVariantNumeric: "tabular-nums" }}>
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: hideStatus ? "#667085" : trendGood ? "#067647" : "#d92d20", fontVariantNumeric: "tabular-nums" }}>
                   {isUp ? "↗" : "↘"} {(trend > 0 ? "+" : "") + trend.toFixed(1)}%
                 </span>
               )}
@@ -168,7 +170,7 @@ export function TKpiCard({
                 : deltaAbsValue != null || trend !== null ? "vs prior period" : "")}
             </div>
 
-            <StatusDot color={tone.color} label={statusLabel} />
+            {!hideStatus && <StatusDot color={tone.color} label={statusLabel} />}
 
             {/* PO count inline (no gauge): sits right under status dot, no gap */}
             {!noData && gaugeCounts == null && gaugePoCount != null && (

@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
 
 export const FIELD_LABEL = "block mb-0.5 text-[9.5px] font-bold uppercase tracking-[0.08em] text-slate-500";
 export const FIELD = "h-7 flex items-center gap-1.5 px-2.5 rounded-md border text-[11px] font-semibold transition-colors";
@@ -27,8 +28,10 @@ const SHOW_MAX = 200; // long lists (20k POs) are searched, not scrolled
 /**
  * Labelled dropdown. `value` "" = all. Searchable when the list is long; only the first 200 matches render.
  */
-export function SelectField({ label, value, options, onChange, allLabel, width = 140, loading = false }: {
+export function SelectField({ label, value, options, onChange, allLabel, width = 140, loading = false, hint }: {
   label: string;
+  /** Definition of the field, shown when its label is hovered (dotted underline marks it) */
+  hint?: string;
   value: string;
   options: FieldOption[];
   onChange: (v: string) => void;
@@ -60,7 +63,11 @@ export function SelectField({ label, value, options, onChange, allLabel, width =
 
   return (
     <div className="relative shrink-0" ref={ref} style={{ width }}>
-      <span className={FIELD_LABEL}>{label}</span>
+      {hint ? (
+        <InfoTooltip text={hint} width={260} className="flex w-fit">
+          <span tabIndex={0} className={cn(FIELD_LABEL, "cursor-help underline decoration-dotted decoration-slate-300 underline-offset-2")}>{label}</span>
+        </InfoTooltip>
+      ) : <span className={FIELD_LABEL}>{label}</span>}
       <button onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}
         className={cn(FIELD, FIELD_ON, "w-full justify-between", allLabel && value && "border-[#C3CEE3] bg-[#EEF4FB] text-[#16305C]")}>
         <span className="truncate">{loading && options.length === 0 ? "Loading…" : current}</span>

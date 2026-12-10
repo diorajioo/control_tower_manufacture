@@ -17,9 +17,11 @@ interface InfoTooltipProps {
   /** Tooltip panel width px. Default 224 (= w-56). */
   width?: number;
   className?: string;
+  /** Hover target instead of the ⓘ icon (e.g. a toggle option that explains itself on hover) */
+  children?: React.ReactNode;
 }
 
-export function InfoTooltip({ text, rows, footer, size = 12, width = 224, className }: InfoTooltipProps) {
+export function InfoTooltip({ text, rows, footer, size = 12, width = 224, className, children }: InfoTooltipProps) {
   const [open, setOpen] = useState(false);
   // Above the icon by default; below it when the panel would not fit above (measured before it is shown)
   const [pos, setPos] = useState<{ left: number; anchorTop: number; anchorBottom: number; below: boolean | null } | null>(null);
@@ -58,10 +60,12 @@ export function InfoTooltip({ text, rows, footer, size = 12, width = 224, classN
       onFocus={show}
       onBlur={() => setOpen(false)}
     >
-      <Info
-        size={size}
-        className={cn("cursor-help transition-colors", open ? "text-slate-400" : "text-slate-300")}
-      />
+      {children ?? (
+        <Info
+          size={size}
+          className={cn("cursor-help transition-colors", open ? "text-slate-400" : "text-slate-300")}
+        />
+      )}
       <AnimatePresence>
         {open && pos && (
           <motion.span

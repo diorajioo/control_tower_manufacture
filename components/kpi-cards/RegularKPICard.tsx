@@ -62,6 +62,8 @@ export interface RegularKPICardProps {
   toggle?: ReactNode;
   /** KPI id whose AI one-liner (KpiOneLiner) shows as a bar below the status rows */
   insightId?: string;
+  /** Status from the target instead of the trend (e.g. bulk loss ≤ 3%); null = no data */
+  status?: "on" | "risk" | "off" | null;
 }
 
 export function RegularKPICard({
@@ -82,14 +84,17 @@ export function RegularKPICard({
   compact = false,
   toggle,
   insightId,
+  status,
 }: RegularKPICardProps) {
   const { t } = useT();
   // Size scale for spacing/sparkline: 1 = regular, 0.8 = compact. Font sizes are always regular.
   const z = (n: number) => (compact ? Math.round(n * 0.8 * 2) / 2 : n);
 
-  const tone = TONES[noData ? "neutral" : toneFromTrend(trend, inverse)];
+  const byTarget = status !== undefined;
+  const trendTone = TONES[noData ? "neutral" : toneFromTrend(trend, inverse)];
+  const tone = byTarget ? TONES[noData || !status ? "neutral" : status] : trendTone;
   // Value exists but the prior period is empty (trend = null) → not "No Data"
-  const statusLabel = !noData && trend === null ? t("status_no_data") : t(tone.labelKey);
+  const statusLabel = byTarget ? t(tone.labelKey) : !noData && trend === null ? t("status_no_data") : t(tone.labelKey);
   const spark = noData ? [] : sparkline;
 
   return (
@@ -114,7 +119,7 @@ export function RegularKPICard({
               <KpiTargetLine text={targetText} />
               <StatusPill color={tone.color} bg={tone.bg} border={tone.border} label={statusLabel} />
               {/* No-data cards keep every row (same format as data cards) */}
-              <KpiPriorLine pct={noData ? null : trend} color={tone.color} suffix={priorSuffix} />
+              <KpiPriorLine pct={noData ? null : trend} color={trendTone.color} suffix={priorSuffix} />
             </div>
           </Fade>
           <KpiSparkline data={spark} caption={`${spark.length} weeks · ${sparkUnit ?? unit}`} z={z} onClick={onSparkClick} label={label} />

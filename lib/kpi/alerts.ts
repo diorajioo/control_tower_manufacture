@@ -25,6 +25,16 @@ interface KPISnapshot {
 // ≥ 98% On Track · 95–98% At Risk · < 95% Off Track; above 100% stays On Track.
 export const OUTPUT_ACHIEVEMENT_THRESHOLDS = { onTrack: 98, atRisk: 95 } as const;
 
+/** Bulk loss rate target (Yield page cards, "Target ≤ 3%"): ≤ 3% on track, ≤ 5% at risk, above off track. */
+export const BULK_LOSS_TARGET_PCT = 3;
+export const BULK_LOSS_CRITICAL_PCT = 5;
+export function bulkLossStatus(pct: number | null): "on" | "risk" | "off" | null {
+  if (pct == null || !isFinite(pct)) return null;
+  if (pct <= BULK_LOSS_TARGET_PCT) return "on";
+  if (pct <= BULK_LOSS_CRITICAL_PCT) return "risk";
+  return "off";
+}
+
 export function outputAchievementStatus(pct: number | null): "on" | "risk" | "off" | null {
   if (pct == null || !isFinite(pct)) return null;
   if (pct >= OUTPUT_ACHIEVEMENT_THRESHOLDS.onTrack) return "on";

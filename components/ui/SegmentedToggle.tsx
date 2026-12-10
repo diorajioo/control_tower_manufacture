@@ -1,13 +1,15 @@
 "use client";
 
 import { Lock } from "lucide-react";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
 
 // Standard segmented toggle — same style as the Overview KPI card toggles
 // (Gross / Nett, Finished Goods / Bulk): gray pill track, active option = white chip with a soft shadow.
 // Use this for every new toggle; spec in docs/UI_UX.md → Segmented Toggle.
 // `locked` options show a lock icon and cannot be selected (same rule as locked header views: data not connected yet).
+// `hint` = definition of that option, shown as a tooltip when the option is hovered (no separate ⓘ).
 export function SegmentedToggle<T extends string>({ options, value, onChange, ariaLabel }: {
-  options: { key: T; label: string; locked?: boolean }[];
+  options: { key: T; label: string; locked?: boolean; hint?: string }[];
   value: T;
   onChange: (v: T) => void;
   ariaLabel?: string;
@@ -20,12 +22,12 @@ export function SegmentedToggle<T extends string>({ options, value, onChange, ar
     >
       {options.map((o) => {
         const active = value === o.key;
-        return (
+        const button = (
           <button
             key={o.key}
             onClick={() => { if (!o.locked) onChange(o.key); }}
             disabled={o.locked}
-            title={o.locked ? "Coming soon — data not connected yet" : undefined}
+            title={o.locked && !o.hint ? "Coming soon — data not connected yet" : undefined}
             aria-pressed={active}
             style={{
               fontSize: 11,
@@ -48,6 +50,9 @@ export function SegmentedToggle<T extends string>({ options, value, onChange, ar
             {o.label}
           </button>
         );
+        return o.hint
+          ? <InfoTooltip key={o.key} text={o.hint} width={260}>{button}</InfoTooltip>
+          : button;
       })}
     </div>
   );
