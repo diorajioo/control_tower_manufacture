@@ -4,7 +4,7 @@
 // Covers exactly the constructs the app uses (see docs/ARCHITECTURE.md → Data source):
 //   x::DATE → toDate(x)            x::FLOAT → toFloat64(x)        x::VARCHAR → toString(x)
 //   x::TIMESTAMP → toDateTime(x)
-//   DATE_TRUNC('week'|'month'|'year', x) → toMonday / toStartOfMonth / toStartOfYear
+//   DATE_TRUNC('day'|'week'|'month'|'quarter'|'year', x) → toDate / toMonday / toStartOfMonth / toStartOfQuarter / toStartOfYear
 //   DATEADD('day'|'week'|'month'|'year', n, x) → addDays / addWeeks / addMonths / addYears(x, n)
 //   DATEDIFF('unit', a, b) → dateDiff('unit', a, b)      DAYOFWEEKISO(x) → toDayOfWeek(x)
 //   IFF(c, a, b) → if(c, a, b)      CURRENT_DATE() → today()      CURRENT_TIMESTAMP() → now()
@@ -111,7 +111,7 @@ export function snowflakeToClickHouse(sql: string): string {
   out = out.replace(/__MEDIAN__\(/g, "median(");
 
   out = rewriteCalls(out, "DATE_TRUNC", ([u, x]) => {
-    const f = { week: "toMonday", month: "toStartOfMonth", year: "toStartOfYear", day: "toDate" }[unit(u)];
+    const f = { week: "toMonday", month: "toStartOfMonth", quarter: "toStartOfQuarter", year: "toStartOfYear", day: "toDate" }[unit(u)];
     if (!f) throw new Error(`DATE_TRUNC unit not supported: ${u}`);
     return `${f}(${x})`;
   });

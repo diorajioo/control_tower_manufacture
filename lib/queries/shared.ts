@@ -100,7 +100,8 @@ export const truncUnit = (grain?: string): TrendGrain => (grain === "month" ? "m
 // Days are production days (07:00 → 07:00 WIB, lib/kpi/productionDay.ts): a timestamp before 07:00 counts in the
 // previous day, week and month. DATE-only columns (CORRECTION_DATE) are already a day.
 // Period-relative cases use the server clock (no drift); custom/fallback cases bind the dates as typed DATE params.
-export const DATE_ONLY_COLS = new Set(["CORRECTION_DATE"]);
+// Yield bulk loss tables: ACTUAL_FINISH_DATE / FG_ACTUAL_FINISH_DATE are Date32 (no time).
+export const DATE_ONLY_COLS = new Set(["CORRECTION_DATE", "ACTUAL_FINISH_DATE", "FG_ACTUAL_FINISH_DATE"]);
 export const dayOf = (col: string) => (DATE_ONLY_COLS.has(col.replace(/^\w+\./, "")) ? `${col}::DATE` : prodDate(col));
 
 export function periodDateWhere(

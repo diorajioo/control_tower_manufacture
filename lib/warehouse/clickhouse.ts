@@ -8,6 +8,18 @@
 import { snowflakeToClickHouse, bindParams, assertNoSnowflakeLeft } from "@/lib/warehouse/clickhouseDialect";
 
 const TIMEOUT_MS = 60_000;
+/** Extra attempts after a dropped connection (reset / closed socket). Queries are readonly, so a retry is safe. */
+const NETWORK_RETRIES = 2;
+const TRANSIENT_CODES = new Set([
+  "ECONNRESET", "UND_ERR_SOCKET", "ECONNREFUSED", "EPIPE", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "EAI_AGAIN",
+]);
+
+/** True for a dropped / refused connection — not for an HTTP error, a query error or our own 60 s timeout. */
+function isTransientNetworkError(err: unknown): boolean {
+  if (!(err instanceof TypeError)) return false; // undici reports network failures as TypeError("fetch failed")
+  const code = (err.cause as { code?: string } | undefined)?.code;
+  return !!code && TRANSIENT_CODES.has(code);
+}
 
 export function isClickHouseConfigured(): boolean {
   return !!(process.env.CLICKHOUSE_URL && process.env.CLICKHOUSE_USER && process.env.CLICKHOUSE_PASSWORD);
@@ -32,13 +44,23 @@ export async function executeClickHouse<T = Record<string, unknown>>(sql: string
   for (const [k, v] of Object.entries(params)) url.searchParams.set(`param_${k}`, String(v ?? ""));
 
   const auth = Buffer.from(`${process.env.CLICKHOUSE_USER}:${process.env.CLICKHOUSE_PASSWORD}`).toString("base64");
-  const res = await fetch(url, {
+  const send = () => fetch(url, {
     method: "POST",
     headers: { Authorization: `Basic ${auth}`, "Content-Type": "text/plain; charset=utf-8" },
     body: chSql,
     signal: AbortSignal.timeout(TIMEOUT_MS),
     cache: "no-store",
   });
+  let res: Response;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await send();
+      break;
+    } catch (err) {
+      if (attempt >= NETWORK_RETRIES || !isTransientNetworkError(err)) throw err;
+      await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+    }
+  }
   if (!res.ok) {
     const detail = (await res.text()).slice(0, 500);
     throw new Error(`ClickHouse query failed (${res.status}): ${detail}`);
