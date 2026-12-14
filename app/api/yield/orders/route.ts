@@ -4,26 +4,26 @@ import { getServerSession } from "next-auth";
 import { unstable_cache } from "next/cache";
 import { authOptions } from "@/lib/auth/auth";
 import { getYieldOrders, YIELD_ORDERS_EXPORT_MAX, YIELD_ORDERS_PAGE, type YieldOrderRow } from "@/lib/queries";
-import { LOSS_REASONS, parsePick, parseYieldDims, type YieldStage } from "@/lib/yield/yieldFilters";
+import { LOSS_REASONS, dimsKey, parseDimsKey, parsePick, parseYieldDims, stageDims, type YieldStage } from "@/lib/yield/yieldFilters";
 
 // Yield page → order list: one page (50 orders) sorted by loss, or format=csv for every order in the filters
 // (max 50,000). Follows the header filters, the Yield filter card, the tab's cross-filter pick
 // (pdim / pval / pstart / pend), the search box (q) and the sort (sort / dir).
 async function run(
   stage: YieldStage, plant: string, startDate: string, endDate: string, period: string,
-  orderType: string, source: string, mrp: string, line: string, packingType: string,
-  pdim: string, pval: string, pstart: string, pend: string,
+  dKey: string,
+  pdim: string, pval: string, pstart: string, pend: string, pgroup: string,
   page: number, size: number, q: string, sort: string, dir: string,
 ) {
-  const pick = parsePick(new URLSearchParams({ pdim, pval, pstart, pend }));
+  const pick = parsePick(new URLSearchParams({ pdim, pval, pstart, pend, pgroup }));
   return getYieldOrders(
     { plant, startDate, endDate, period: period || undefined }, stage,
-    { orderType, source, mrp, line, packingType }, pick,
+    parseDimsKey(dKey), pick,
     { page, size, q, sort, dir: dir === "asc" ? "asc" : "desc" },
   );
 }
 
-const cached = unstable_cache(run, ["yield-orders-v2"], { revalidate: 3600, tags: ["kpi"] });
+const cached = unstable_cache(run, ["yield-orders-v4"], { revalidate: 3600, tags: ["kpi"] });
 
 const csvCell = (v: unknown) => {
   const s = v == null ? "" : String(v);
@@ -61,9 +61,8 @@ export async function GET(req: NextRequest) {
   try {
     const args: Parameters<typeof run> = [
       stage, sp.get("plant") ?? "All Plant", startDate, sp.get("endDate") ?? startDate, sp.get("period") ?? "",
-      d.orderType ?? "", d.source ?? "", stage === "downstream" ? d.mrp ?? "" : "", d.line ?? "",
-      stage === "downstream" ? d.packingType ?? "" : "",
-      sp.get("pdim") ?? "", sp.get("pval") ?? "", sp.get("pstart") ?? "", sp.get("pend") ?? "",
+      dimsKey(stageDims(d, stage)),
+      sp.get("pdim") ?? "", sp.get("pval") ?? "", sp.get("pstart") ?? "", sp.get("pend") ?? "", sp.get("pgroup") ?? "",
       page, csv ? YIELD_ORDERS_EXPORT_MAX : YIELD_ORDERS_PAGE, (sp.get("q") ?? "").slice(0, 60), sp.get("sort") ?? "loss", sp.get("dir") ?? "desc",
     ];
     // The full export is far above the 2 MB data-cache entry limit — run it uncached

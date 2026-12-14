@@ -17,10 +17,12 @@ function CardSkeleton({ tall }: { tall?: boolean }) {
 }
 
 /** Strategic loss-rate card: "1.26 %", Target ≤ 3%, On Track / At Risk / Off Track from the target. */
-export function LossRateCard({ label, info, totals, prev, spark, footerRight, loading }: {
+export function LossRateCard({ label, info, totals, prev, spark, footerRight, loading, insightId }: {
   /** Only ratePct is read, so a combined (both-stage) rate can be passed as { ratePct } */
   label: string; info: string; totals: Pick<YieldTotals, "ratePct"> | undefined; prev: Pick<YieldTotals, "ratePct"> | undefined;
   spark: number[] | undefined; footerRight?: string; loading: boolean;
+  /** KpiOneLiner id (Yield page AI one-liner) */
+  insightId?: string;
 }) {
   if (loading && !totals) return <CardSkeleton tall />;
   const rate = totals?.ratePct ?? null;
@@ -35,18 +37,21 @@ export function LossRateCard({ label, info, totals, prev, spark, footerRight, lo
       trend={relChange(rate, prev?.ratePct)}
       inverse
       priorSuffix={prev?.ratePct != null ? `(${prev.ratePct.toFixed(2)}%)` : undefined}
+      priorEmptyText="No prior period data"
       sparkline={spark ?? []}
       sparkUnit="loss rate %"
       footerRight={footerRight}
+      insightId={insightId}
       noData={!totals || rate == null}
     />
   );
 }
 
 /** Strategic card for a loss weight (no target defined): status from the trend vs prior period (a rise is bad). */
-export function LossWeightCard({ label, info, valueKg, prevKg, unit, fmtNum, spark, footerRight, loading }: {
+export function LossWeightCard({ label, info, valueKg, prevKg, unit, fmtNum, spark, footerRight, loading, insightId }: {
   label: string; info: string; valueKg: number | null | undefined; prevKg: number | null | undefined;
   unit: string; fmtNum: (kg: number) => string; spark: number[] | undefined; footerRight?: string; loading: boolean;
+  insightId?: string;
 }) {
   if (loading && valueKg == null) return <CardSkeleton tall />;
   return (
@@ -59,9 +64,11 @@ export function LossWeightCard({ label, info, valueKg, prevKg, unit, fmtNum, spa
       trend={relChange(valueKg, prevKg)}
       inverse
       priorSuffix={prevKg ? `(${fmtNum(prevKg)} ${unit})` : undefined}
+      priorEmptyText="No prior period data"
       sparkline={spark ?? []}
       sparkUnit={`loss ${unit}`}
       footerRight={footerRight}
+      insightId={insightId}
       noData={valueKg == null}
     />
   );
@@ -84,6 +91,7 @@ export function FigureCard({ label, value, unit, cur, prev, lossLike = false, fo
       sparkline={spark}
       sparkUnit={spark ? "weeks" : undefined}
       footerLeft={footer}
+      subLabel={cur != null && relChange(cur, prev) == null ? "No prior period data" : undefined}
       noData={cur == null}
     />
   );

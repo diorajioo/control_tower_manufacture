@@ -4,7 +4,7 @@ import { type ReactNode } from "react";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { SelectField } from "@/components/ui/FilterField";
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
-import { orderTypeLabel, type CheckDef, type YieldDims, type YieldPick } from "@/lib/yield/yieldFilters";
+import { DN_PRODUCT_DIMS, SKU_GROUP_HINT, YIELD_DIM_KEYS, orderTypeLabel, unprefix, type CheckDef, type YieldDims, type YieldPick } from "@/lib/yield/yieldFilters";
 import type { YieldOptions, YieldUnit } from "@/components/yield/useYield";
 
 // Building blocks of the Yield page (app/yield): card shell, empty note, pick chip, filter card, check cards, pack loss.
@@ -63,52 +63,76 @@ export function PickChip({ pick, onClear }: { pick: YieldPick | null; onClear: (
 
 // ── Yield filter card ─────────────────────────────────────────────────────────
 
-export function YieldFilterCard({ dims, onChange, options, loading, showPackingType, unit, onUnit }: {
+export function YieldFilterCard({ dims, onChange, options, loading, tab, unit, onUnit }: {
   dims: YieldDims; onChange: (d: YieldDims) => void; options: YieldOptions | null; loading: boolean;
-  /** Packing type exists on FG orders only — shown on the Downstream tab */
-  showPackingType: boolean;
+  /** Stage-only filters show on their own tab: SKU group on Upstream; packing type + FG product attributes on Downstream */
+  tab: "overview" | "upstream" | "downstream";
   unit: YieldUnit; onUnit: (u: YieldUnit) => void;
 }) {
-  const active = !!(dims.orderType || dims.source || dims.mrp || dims.line || dims.packingType);
-  const lineOptions = (options?.lines ?? []).map((v) => {
-    const up = v.startsWith("up:");
-    return { value: v, label: v.slice(3), group: up ? "Mixing lines · upstream" : "Packing lines · downstream" };
-  });
+  // MRP controller is no longer offered (CT Manufacturing Reference, 2026-12-14); the dim stays supported in the queries
+  const active = YIELD_DIM_KEYS.some((k) => !!dims[k]);
+  // Only the values that exist in the open tab's stage: Upstream = mixing lines / SFG order types / upstream sources,
+  // Downstream = packing lines / FG order types / downstream sources; Overview = both (lines grouped per stage).
+  // On a stage tab the value is stored stage-prefixed ("up:" / "dn:"), so it filters that stage only.
+  const pre = tab === "upstream" ? "up" : tab === "downstream" ? "dn" : "";
+  const lineOptions = (options?.lines ?? [])
+    .filter((v) => !pre || v.startsWith(`${pre}:`))
+    .map((v) => ({ value: v, label: v.slice(3), ...(pre ? {} : { group: v.startsWith("up:") ? "Mixing lines · upstream" : "Packing lines · downstream" }) }));
+  const staged = (all: string[] | undefined, up: string[] | undefined, dn: string[] | undefined) =>
+    pre ? ((pre === "up" ? up : dn) ?? []).map((v) => `${pre}:${v}`) : (all ?? []);
+  const typeValues = staged(options?.orderTypes, options?.upOrderTypes, options?.dnOrderTypes);
+  const sourceValues = staged(options?.sources, options?.upSources, options?.dnSources);
+  /** What the field shows: the stored value when it is one of the options (a plain Overview value shows as this stage's
+   *  value when it exists here); otherwise "All" — a value of the other stage does not filter this one. */
+  const shown = (v: string | undefined, values: string[]) => {
+    if (!v) return "";
+    if (values.includes(v)) return v;
+    return pre && values.includes(`${pre}:${v}`) ? `${pre}:${v}` : !pre && /^(up|dn):/.test(v) ? v : "";
+  };
   return (
     // No overflow-hidden: the dropdown menus must not be clipped
     <div className={`${CARD} px-4 py-2.5 flex items-end gap-3 flex-wrap`} style={FONT}>
       <SelectField
-        label="MRP controller" value={dims.mrp ?? ""} allLabel="All" width={150} loading={loading}
-        hint="SAP MRP controller (planner) of the FG order. FG orders only, so it filters the downstream figures; upstream SFG bulk orders have none and stay unchanged."
-        options={(options?.mrps ?? []).map((v) => ({ value: v, label: v }))}
-        onChange={(v) => onChange({ ...dims, mrp: v })}
-      />
-      <SelectField
-        label="Line" value={dims.line ?? ""} allLabel="All lines" width={130} loading={loading}
-        hint="Production line of the order. A mixing line filters upstream, a packing line filters downstream; the other stage is unchanged."
+        label="Line" value={shown(dims.line, lineOptions.map((o) => o.value))} allLabel="All lines" width={130} loading={loading}
+        hint={"Production line of the order:\n• A mixing line filters upstream\n• A packing line filters downstream\n• The other stage stays unchanged"}
         options={lineOptions}
         onChange={(v) => onChange({ ...dims, line: v })}
       />
       <SelectField
-        label="Order type" value={dims.orderType ?? ""} allLabel="All" width={120} loading={loading}
+        label="Order type" value={shown(dims.orderType, typeValues)} allLabel="All" width={120} loading={loading}
         hint="SAP process order type: SFG bulk orders (upstream) or FG orders (downstream)."
-        options={(options?.orderTypes ?? []).map((v) => ({ value: v, label: orderTypeLabel(v) }))}
+        options={typeValues.map((v) => ({ value: v, label: orderTypeLabel(unprefix(v)) }))}
         onChange={(v) => onChange({ ...dims, orderType: v })}
       />
       <SelectField
-        label="Consumption source" value={dims.source ?? ""} allLabel="All" width={150} loading={loading}
-        hint="Where the order's bulk consumption comes from: SAP or FRO booking, or a fallback (Delivered / Target) when consumption is missing or below delivered — loss is then understated."
-        options={(options?.sources ?? []).map((v) => ({ value: v, label: v }))}
+        label="Consumption source" value={shown(dims.source, sourceValues)} allLabel="All" width={150} loading={loading}
+        hint={"Where the order's bulk consumption comes from:\n• SAP or FRO = booked consumption\n• Delivered / Target = fallback when consumption is missing or below delivered; loss is then understated"}
+        options={sourceValues.map((v) => ({ value: v, label: unprefix(v) }))}
         onChange={(v) => onChange({ ...dims, source: v })}
       />
-      {showPackingType && (
+      {tab === "downstream" && (
         <SelectField
           label="Packing type" value={dims.packingType ?? ""} allLabel="All" width={110} loading={loading}
-          hint="DIRECT = bulk filled straight into the FG; REFILL = bulk filled into refill packs first, which FG orders then use. Downstream only."
+          hint={"How the bulk is packed (downstream only):\n• DIRECT = bulk filled straight into the FG\n• REFILL = bulk filled into refill packs first, which FG orders then use"}
           options={(options?.packingTypes ?? []).map((v) => ({ value: v, label: v }))}
           onChange={(v) => onChange({ ...dims, packingType: v })}
         />
       )}
+      {tab === "upstream" && (
+        <SelectField
+          label="SKU group" value={dims.skuGroup ?? ""} allLabel="All" width={120} loading={loading} hint={SKU_GROUP_HINT}
+          options={(options?.skuGroups ?? []).map((v) => ({ value: v, label: v }))}
+          onChange={(v) => onChange({ ...dims, skuGroup: v })}
+        />
+      )}
+      {tab === "downstream" && DN_PRODUCT_DIMS.map((p) => (
+        <SelectField
+          key={p.key} label={p.label} value={dims[p.key] ?? ""} allLabel="All" width={p.key === "productName" ? 160 : 120}
+          loading={loading} hint={p.hint}
+          options={(options?.products?.[p.key] ?? []).map((v) => ({ value: v, label: v }))}
+          onChange={(v) => onChange({ ...dims, [p.key]: v })}
+        />
+      ))}
       {active && (
         <button
           type="button" onClick={() => onChange({})}
@@ -130,6 +154,12 @@ export function YieldFilterCard({ dims, onChange, options, loading, showPackingT
 
 export interface CheckItem { def: CheckDef; count: number | null; sub: string; detail?: string; stageLabel?: string }
 
+/** A rule of several sentences reads as bullet points in its tooltip */
+const asPoints = (rule: string) => {
+  const parts = rule.split(/(?<=\.)\s+/).filter(Boolean);
+  return parts.length > 1 ? parts.map((s) => `• ${s}`).join("\n") : rule;
+};
+
 /** One card per check: name (+ rule on hover), count, note, "View POs" (opens the PO list). */
 export function CheckCards({ items, onView }: { items: CheckItem[]; onView: (item: CheckItem) => void }) {
   return (
@@ -140,7 +170,7 @@ export function CheckCards({ items, onView }: { items: CheckItem[]; onView: (ite
           <div key={`${c.stageLabel ?? ""}${c.def.key}`} className="rounded-lg border border-[#EBEBEB] bg-white px-3 py-2.5 flex flex-col gap-1" style={FONT}>
             <span className="flex items-center gap-1.5 text-[11px] text-[#475467]">
               {c.stageLabel ? `${c.stageLabel} · ` : ""}{c.def.label}
-              <InfoTooltip size={11} width={300} text={c.def.rule} footer={c.def.code} />
+              <InfoTooltip size={11} width={300} text={asPoints(c.def.rule)} footer={c.def.code} />
             </span>
             <span className="text-[22px] font-bold leading-none tabular-nums text-[#101828]">{c.count == null ? "—" : c.count.toLocaleString("en-US")}</span>
             <span className="text-[11px] font-bold" style={{ color: review ? "#b45309" : "#067647" }}>{c.sub}</span>

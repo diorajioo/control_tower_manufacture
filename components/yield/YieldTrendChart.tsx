@@ -20,11 +20,15 @@ type Row = BarDatum & { key: string };
 
 const MARGIN = { top: 12, right: 48, bottom: 28, left: 52 };
 
-export function YieldTrendChart({ series, grain, onGrain, loading, toggle, pick, onPick, height = 260 }: {
+export function YieldTrendChart({ series, grain, onGrain, loading, toggle, pick, onPick, height = 260, legendNote, bare = false }: {
   series: TrendSeries[]; grain: YieldGrain; onGrain: (g: YieldGrain) => void; loading: boolean;
   /** Stage / packing type selector next to the period dropdown */
   toggle?: ReactNode;
   pick?: YieldPick | null; onPick?: (p: YieldPick) => void; height?: number;
+  /** How the line is computed, shown at the end of the legend (e.g. "rate = total loss ÷ upstream consumption") */
+  legendNote?: string;
+  /** Plot + legend only, filling the parent (no card, title or dropdowns) — Overview Metric Trend */
+  bare?: boolean;
 }) {
   const w = useWeight();
   const dates = [...new Set(series.flatMap((s) => s.points.map((p) => p.date)))].sort();
@@ -118,21 +122,12 @@ export function YieldTrendChart({ series, grain, onGrain, loading, toggle, pick,
   };
 
   const empty = dates.length === 0;
-  return (
-    <YieldCard
-      title="Bulk loss trend"
-      loading={loading}
-      info="Columns = bulk loss per period (stacked); lines = loss rate on the right axis (Σ loss ÷ Σ consumption of the period; a Total of upstream + downstream = total loss ÷ upstream consumption, end to end). Click a column to list that period's orders."
-      actions={(
-        <div className="flex items-center gap-2">
-          {toggle}
-          <ToggleSelect options={GRAIN_CHOICES} value={grain} onChange={onGrain} ariaLabel="Time granularity" align="right" />
-        </div>
-      )}
-    >
-      {empty ? (loading ? <Skeleton height={height} /> : <EmptyNote height={height} />) : (
-        <Fade depKey={`${grain}|${series.map((s) => s.id).join(",")}|${dates.length}|${dates[0]}|${w.unit}`}>
-          <div ref={plotRef} style={{ height, opacity: loading ? 0.45 : 1, transition: "opacity 0.18s ease" }} className={onPick ? "[&_svg_rect]:cursor-pointer" : undefined}>
+  const plotStyle = bare ? { flex: 1, minHeight: 0 } : { height };
+  const content = (
+    <>
+      {empty ? (loading ? <Skeleton height={bare ? 160 : height} /> : <EmptyNote height={bare ? 160 : height} />) : (
+        <Fade depKey={`${grain}|${series.map((s) => s.id).join(",")}|${dates.length}|${dates[0]}|${w.unit}`} className={bare ? "flex-1 min-h-0 flex flex-col" : undefined}>
+          <div ref={plotRef} style={{ ...plotStyle, opacity: loading ? 0.45 : 1, transition: "opacity 0.18s ease" }} className={onPick ? "[&_svg_rect]:cursor-pointer" : undefined}>
             <ResponsiveBar<Row>
               data={data}
               keys={series.map((s) => s.id)}
@@ -201,8 +196,25 @@ export function YieldTrendChart({ series, grain, onGrain, loading, toggle, pick,
           {series.map((s) => (
             <span key={`${s.id}-line`} className="flex items-center gap-1.5"><span className="w-3 h-[3px] rounded" style={{ background: s.lineColor }} />{s.label} loss rate</span>
           ))}
+          {legendNote && <span className="text-[#98a2b3]">{legendNote}</span>}
         </div>
       )}
+    </>
+  );
+  if (bare) return <div className="h-full flex flex-col">{content}</div>;
+  return (
+    <YieldCard
+      title="Bulk loss trend"
+      loading={loading}
+      info={"• Columns = bulk loss per period\n• Line = loss rate of the period (right axis): Σ loss ÷ Σ consumption\n• All (upstream + downstream) = total loss ÷ upstream consumption, end to end\n• Click a column to list that period's orders"}
+      actions={(
+        <div className="flex items-center gap-2">
+          {toggle}
+          <ToggleSelect options={GRAIN_CHOICES} value={grain} onChange={onGrain} ariaLabel="Time granularity" align="right" />
+        </div>
+      )}
+    >
+      {content}
     </YieldCard>
   );
 }

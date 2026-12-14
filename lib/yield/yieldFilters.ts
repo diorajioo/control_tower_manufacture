@@ -22,8 +22,66 @@ export const isGrain = (v: string | null): v is YieldGrain => GRAIN_CHOICES.some
  * line = "up:<LINE_NAME>" (mixing line) or "dn:<FG_LINE_NAME>" (packing line) — it filters only its own stage.
  * mrp (MRP controller = brand) and packingType exist on FG orders only (downstream).
  */
-export interface YieldDims { orderType?: string; source?: string; mrp?: string; line?: string; packingType?: string }
-export const YIELD_DIM_KEYS = ["orderType", "source", "mrp", "line", "packingType"] as const;
+export interface YieldDims {
+  orderType?: string; source?: string; mrp?: string; line?: string; packingType?: string;
+  /** Upstream only: SKU group of the bulk material */
+  skuGroup?: string;
+  /** Downstream only: product attributes of the FG order (DN_PRODUCT_DIMS) */
+  brand?: string; category?: string; subcategory?: string; format?: string; subformat?: string; variant?: string;
+  productCode?: string; productName?: string;
+}
+export const YIELD_DIM_KEYS = [
+  "orderType", "source", "mrp", "line", "packingType", "skuGroup",
+  "brand", "category", "subcategory", "format", "subformat", "variant", "productCode", "productName",
+] as const;
+export type YieldDimKey = (typeof YIELD_DIM_KEYS)[number];
+
+/** Product attributes of the FG order (downstream only): filter card, Loss Pareto and Loss by product groups. */
+export interface ProductDim { key: YieldDimKey; group: string; label: string; col: string; hint: string }
+export const DN_PRODUCT_DIMS: ProductDim[] = [
+  { key: "brand",       group: "brand",       label: "Brand",        col: "FG_BRAND_NAME",       hint: "Brand of the FG order (fg_brand_name). Downstream only." },
+  { key: "category",    group: "category",    label: "Category",     col: "FG_CATEGORY_NAME",    hint: "Category of the FG order (fg_category_name). Downstream only." },
+  { key: "subcategory", group: "subcategory", label: "Subcategory",  col: "FG_SUBCATEGORY_NAME", hint: "Subcategory of the FG order (fg_subcategory_name). Downstream only." },
+  { key: "format",      group: "format",      label: "Format",       col: "FG_FORMAT_NAME",      hint: "Format of the FG order (fg_format_name). Downstream only." },
+  { key: "subformat",   group: "subformat",   label: "Subformat",    col: "FG_SUBFORMAT_NAME",   hint: "Subformat of the FG order (fg_subformat_name). Downstream only." },
+  { key: "variant",     group: "variant",     label: "Variant",      col: "FG_VARIANT_NAME",     hint: "Variant of the FG order (fg_variant_name). Downstream only." },
+  { key: "productCode", group: "pcode",       label: "Product code", col: "FG_MATERIAL_NUMBER",  hint: "Product code of the FG order (fg_material_number). Downstream only." },
+  { key: "productName", group: "pname",       label: "Product name", col: "FG_MATERIAL_NAME",    hint: "Product name of the FG order (fg_material_name). Downstream only." },
+];
+export const SKU_GROUP_HINT = "SKU group of the bulk material (sku_group_name, from raw.sdbs.mapping_sku_group_manufacture). Upstream only.";
+
+/** Dims that apply to a stage: upstream has no MRP controller, packing type or FG product attributes; downstream no SKU group.
+ *  Order type / consumption source of the other stage drop out; this stage's prefix is removed. */
+export function stageDims(d: YieldDims, stage: YieldStage): YieldDims {
+  if (stage === "upstream") {
+    return { orderType: stageValue(d.orderType, stage), source: stageValue(d.source, stage), line: d.line, skuGroup: d.skuGroup };
+  }
+  return { ...d, orderType: stageValue(d.orderType, stage), source: stageValue(d.source, stage), skuGroup: undefined };
+}
+/** Canonical cache key of a set of dims (fixed key order, empty values dropped). */
+export const dimsKey = (d: YieldDims) => JSON.stringify(Object.fromEntries(YIELD_DIM_KEYS.filter((k) => d[k]).map((k) => [k, d[k]])));
+export const parseDimsKey = (k: string): YieldDims => { try { return JSON.parse(k) as YieldDims; } catch { return {}; } };
+
+// ── Loss Pareto / Loss by product groups ──────────────────────────────────────
+/** Group-by choices per stage; col = column of the order source (lib/queries/yield.ts). */
+export interface YieldGroupDef { key: string; label: string; col: string }
+export const PARETO_GROUPS: Record<YieldStage, YieldGroupDef[]> = {
+  upstream: [
+    { key: "sku", label: "SKU group", col: "SKU_KEY" },
+    { key: "line", label: "Line", col: "LINE_KEY" },
+    { key: "bcode", label: "Bulk code", col: "MAT_NO" },
+    { key: "bname", label: "Bulk name", col: "MAT_NAME" },
+  ],
+  downstream: [
+    ...DN_PRODUCT_DIMS.map((p) => ({ key: p.group, label: p.label, col: `P_${p.group.toUpperCase()}` })),
+    { key: "line", label: "Line", col: "LINE_KEY" },
+  ],
+};
+export const groupDef = (stage: YieldStage, key: string) => PARETO_GROUPS[stage]?.find((g) => g.key === key);
+/** Loss Pareto: top N groups, the rest folded into "Others" */
+export const PARETO_TOP = 10;
+/** Loss by product table: largest groups by total loss */
+export const PRODUCT_TABLE_TOP = 25;
 
 export function parseYieldDims(sp: URLSearchParams): YieldDims {
   return Object.fromEntries(YIELD_DIM_KEYS.map((k) => [k, sp.get(k) ?? ""])) as YieldDims;
@@ -31,12 +89,21 @@ export function parseYieldDims(sp: URLSearchParams): YieldDims {
 export function setYieldDimParams(p: URLSearchParams, d: YieldDims) {
   for (const k of YIELD_DIM_KEYS) if (d[k]) p.set(k, d[k]!);
 }
-/** Line value for a stage, or "" when the selected line belongs to the other stage. */
-export function stageLine(line: string | undefined, stage: YieldStage): string {
-  if (!line) return "";
-  const [s, ...rest] = line.split(":");
-  return s === (stage === "upstream" ? "up" : "dn") ? rest.join(":") : "";
+/**
+ * Stage-scoped filter value (line, order type, consumption source): "up:<v>" filters upstream only, "dn:<v>" downstream
+ * only, a plain "<v>" (picked on the Overview tab) both stages. Returns the value for the stage, or "" when the value
+ * belongs to the other stage.
+ */
+export function stageValue(v: string | undefined, stage: YieldStage): string {
+  if (!v) return "";
+  const m = v.match(/^(up|dn):(.*)$/);
+  if (!m) return v;
+  return m[1] === (stage === "upstream" ? "up" : "dn") ? m[2] : "";
 }
+/** Line value for a stage (lines are always stage-prefixed). */
+export const stageLine = (line: string | undefined, stage: YieldStage) => (line && /^(up|dn):/.test(line) ? stageValue(line, stage) : "");
+/** Value without its stage prefix (labels). */
+export const unprefix = (v: string) => v.replace(/^(up|dn):/, "");
 
 /** "Regular Order PTI Jatake" → "Regular" (SAP order type names carry the company suffix). */
 export const orderTypeLabel = (v: string) => v.replace(/\s*Order\s+PTI\s+Jatake\s*$/i, "");
@@ -153,10 +220,11 @@ export const RATE_BUCKETS: Record<YieldStage, RateBucket[]> = {
 
 // ── Cross-filter pick (CLAUDE.md → Chart cross-filter) ────────────────────────
 // A click on a chart narrows the order list of the same tab.
-export type YieldPickDim = "period" | "bucket" | "source" | "check" | "plant" | "flow" | "reason";
-export interface YieldPick { dim: YieldPickDim; value: string; label: string; start?: string; end?: string }
+export type YieldPickDim = "period" | "bucket" | "source" | "check" | "plant" | "flow" | "reason" | "group";
+/** group = a Loss Pareto column: `group` is the PARETO_GROUPS key (e.g. "brand"), value the group's value */
+export interface YieldPick { dim: YieldPickDim; value: string; label: string; start?: string; end?: string; group?: string }
 
-const PICK_DIMS: YieldPickDim[] = ["period", "bucket", "source", "check", "plant", "flow", "reason"];
+const PICK_DIMS: YieldPickDim[] = ["period", "bucket", "source", "check", "plant", "flow", "reason", "group"];
 
 export function setPickParams(p: URLSearchParams, pick: YieldPick | null) {
   if (!pick) return;
@@ -164,16 +232,17 @@ export function setPickParams(p: URLSearchParams, pick: YieldPick | null) {
   p.set("pval", pick.value);
   if (pick.start) p.set("pstart", pick.start);
   if (pick.end) p.set("pend", pick.end);
+  if (pick.group) p.set("pgroup", pick.group);
 }
 export function parsePick(sp: URLSearchParams): YieldPick | null {
   const dim = sp.get("pdim") as YieldPickDim | null;
   const value = sp.get("pval") ?? "";
   if (!dim || !PICK_DIMS.includes(dim) || !value) return null;
-  return { dim, value, label: "", start: sp.get("pstart") || undefined, end: sp.get("pend") || undefined };
+  return { dim, value, label: "", start: sp.get("pstart") || undefined, end: sp.get("pend") || undefined, group: sp.get("pgroup") || undefined };
 }
 /** Same click again clears it. */
 export const togglePick = (cur: YieldPick | null, next: YieldPick) =>
-  cur && cur.dim === next.dim && cur.value === next.value ? null : next;
+  cur && cur.dim === next.dim && cur.value === next.value && cur.group === next.group ? null : next;
 /** Dim every other item of the chart that owns the pick. */
 export const pickOpacity = (pick: YieldPick | null, dim: YieldPickDim, value: string) =>
   !pick || pick.dim !== dim || pick.value === value ? 1 : 0.3;

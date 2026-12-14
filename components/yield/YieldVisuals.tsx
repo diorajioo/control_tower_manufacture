@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { YieldBar, BarLegend } from "@/components/yield/YieldBar";
+import { LineTooltip } from "@/components/charts/StandardLine";
+import { FloatingTooltip } from "@/components/ui/FloatingTooltip";
+import { Fade } from "@/components/ui/Fade";
 import { YieldCard, EmptyNote, Skeleton } from "@/components/yield/YieldParts";
 import { YieldTable, type YieldCol, type YieldSort } from "@/components/yield/YieldTable";
 import {
@@ -126,8 +129,12 @@ export interface PlantSeries { id: string; label: string; color: string; rows: Y
 export function PlantRateCard({ series, loading, pick, onPick }: {
   series: PlantSeries[]; loading: boolean; pick?: YieldPick | null; onPick?: OnPick;
 }) {
-  const ALL = "All plants";
-  const plants = [...new Set(series.flatMap((s) => s.rows.map((r) => r.key)))].filter((p) => p !== "(Not set)").sort();
+  // Reference layout: one row per plant, one bar column per series (stage or packing type), "no orders" where a
+  // plant has none, the "All plants" total as the last row. Bars share one scale (largest rate = 65% of the column, so its label still fits).
+  const ALL = "All plants", NOT_SET = "(Not set)";
+  const [tip, setTip] = useState<{ p: string; x: number; y: number } | null>(null);
+  const found = [...new Set(series.flatMap((s) => s.rows.map((r) => r.key)))];
+  const plants = [...found.filter((p) => p !== NOT_SET).sort(), ...(found.includes(NOT_SET) ? [NOT_SET] : [])];
   const byId = new Map(series.map((s) => [s.id, new Map(s.rows.map((r) => [r.key, r]))]));
   const rowOf = (id: string, p: string) => {
     const s = series.find((x) => x.id === id);
@@ -135,38 +142,65 @@ export function PlantRateCard({ series, loading, pick, onPick }: {
   };
   // "All plants" only adds something when there is more than one plant to sum
   const keys = plants.length > 1 ? [...plants, ALL] : plants;
-  const data = keys.map((p) => Object.fromEntries([
-    ["key", p],
-    ...series.map((s) => { const r = rowOf(s.id, p); return [s.id, r ? rateOf(r.lossKg, r.inKg) ?? 0 : 0]; }),
-  ])) as ({ key: string } & Record<string, number | string>)[];
+  const rateAt = (id: string, p: string) => { const r = rowOf(id, p); return r ? rateOf(r.lossKg, r.inKg) : null; };
+  const maxRate = Math.max(1e-9, ...keys.flatMap((p) => series.map((s) => rateAt(s.id, p) ?? 0)));
+  const cols = `100px repeat(${series.length}, minmax(0, 1fr))`;
+  const canPick = (p: string) => !!onPick && p !== ALL && p !== NOT_SET;
   return (
-    <YieldCard title="Loss rate by plant" info="Σ loss ÷ Σ consumption per plant (the order's factory). Click a plant to list its orders." loading={loading}>
+    <YieldCard title="Loss rate by plant" hint={`Σ loss ÷ Σ consumption per plant (the order's factory)${onPick ? " · click a plant to list its orders" : ""}`} loading={loading}>
       {plants.length === 0 ? (loading ? <Skeleton height={180} /> : <EmptyNote height={180} />) : (
-        <>
-          <YieldBar
-            data={data} keys={series.map((s) => s.id)} groupMode="grouped" dimmed={loading}
-            height={Math.max(150, keys.length * (series.length > 1 ? 42 : 30) + 30)}
-            depKey={`${series.map((s) => s.id).join(",")}|${JSON.stringify(data)}`}
-            colorOf={(id, idx) => (idx === ALL ? series.find((s) => s.id === id)?.color ?? NAVY : series.find((s) => s.id === id)?.color ?? NAVY)}
-            tickLabel={(p) => (p === ALL ? ALL : plantLabel(p))}
-            axisFormat={(v) => `${v.toFixed(0)}%`}
-            margin={{ top: 4, right: 56, bottom: 24, left: 92 }}
-            endLabel={(idx, d, id) => (rowOf(id, idx) ? fmtPct(Number(d[id]), 2) : null)}
-            opacityOf={(idx) => (idx === ALL ? 1 : pickOpacity(pick ?? null, "plant", idx))}
-            onClick={onPick ? (idx) => { if (idx !== ALL) onPick({ dim: "plant", value: idx, label: `Plant ${plantLabel(idx)}` }); } : undefined}
-            tooltip={(idx) => ({
-              title: idx === ALL ? ALL : plantLabel(idx),
-              rows: series.map((s) => {
-                const r = rowOf(s.id, idx);
-                return {
-                  label: s.label, color: s.color, value: r ? fmtPct(rateOf(r.lossKg, r.inKg)) : "No orders",
-                  sub: r ? `${fmtKg(r.lossKg)} of ${fmtKg(r.inKg)}${r.orders ? ` · ${fmtInt(r.orders)} orders` : ""}` : undefined,
-                };
-              }),
+        <Fade depKey={`${series.map((s) => s.id).join(",")}|${keys.join(",")}`}>
+          <div className="flex flex-col gap-2 text-[11.5px] text-[#344054]" style={{ fontFamily: "Lato, sans-serif", opacity: loading ? 0.45 : 1, transition: "opacity 0.18s ease" }}
+            role="table" aria-label="Loss rate by plant">
+            <div role="row" className="grid gap-3 items-center text-[10px] font-bold uppercase tracking-[0.06em]" style={{ gridTemplateColumns: cols }}>
+              <span role="columnheader" />
+              {series.map((s) => <span key={s.id} role="columnheader" style={{ color: s.color }}>{s.label}</span>)}
+            </div>
+            {keys.map((p) => {
+              const total = p === ALL;
+              return (
+                <div key={p} role="row"
+                  className={`grid gap-3 items-center rounded-sm ${total ? "border-t border-[#EBEBEB] pt-2 font-bold" : ""} ${canPick(p) ? "cursor-pointer hover:bg-[#F8FAFC]" : ""}`}
+                  style={{ gridTemplateColumns: cols, opacity: total ? 1 : pickOpacity(pick ?? null, "plant", p), transition: "opacity 0.18s ease" }}
+                  onMouseMove={(e) => setTip({ p, x: e.clientX, y: e.clientY })}
+                  onMouseLeave={() => setTip(null)}
+                  onClick={canPick(p) ? () => onPick!({ dim: "plant", value: p, label: `Plant ${plantLabel(p)}` }) : undefined}>
+                  <span role="rowheader" className="truncate">{total ? ALL : plantLabel(p)}</span>
+                  {series.map((s) => {
+                    const r = rateAt(s.id, p);
+                    return (
+                      <div key={s.id} role="cell" className="flex items-center gap-1.5 min-w-0">
+                        {r == null ? <span className="text-[11px] text-[#98a2b3]">no orders</span> : (
+                          <>
+                            <div className="h-3.5 rounded-[3px] shrink-0"
+                              style={{ width: `${(r / maxRate) * 65}%`, minWidth: 4, background: s.color, transition: "width 0.45s ease" }} />
+                            <span className="text-[11px] font-bold tabular-nums whitespace-nowrap">{fmtPct(r, 2)}</span>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
             })}
+          </div>
+        </Fade>
+      )}
+      {tip && (
+        <FloatingTooltip x={tip.x} y={tip.y}>
+          <LineTooltip
+            title={tip.p === ALL ? ALL : plantLabel(tip.p)}
+            rows={series.map((s) => {
+              const r = rowOf(s.id, tip.p);
+              return {
+                label: s.label, color: s.color, value: r ? fmtPct(rateOf(r.lossKg, r.inKg)) : "No orders",
+                sub: r ? `${fmtKg(r.lossKg)} of ${fmtKg(r.inKg)}${r.orders ? ` · ${fmtInt(r.orders)} orders` : ""}` : undefined,
+              };
+            })}
+            footer={canPick(tip.p) ? { label: "Click", value: "list this plant's orders" } : undefined}
+            nowrap
           />
-          {series.length > 1 && <BarLegend items={series.map((s) => ({ label: s.label, color: s.color }))} />}
-        </>
+        </FloatingTooltip>
       )}
     </YieldCard>
   );
@@ -234,15 +268,19 @@ export function DistributionCard({ buckets, flows, loading, pick, onPick }: {
     ]);
   }) as ({ key: string } & Record<string, number | string>)[];
   return (
-    <YieldCard title="Loss rate distribution per FG order" hint="Buckets 0–5, 5–10, 10–30, 30–50, >50%" loading={loading}
-      info="Share of each packing type's FG orders per loss-rate bucket (order rate = order loss ÷ order consumption). Click a bucket to list its orders.">
+    <YieldCard title="Loss rate distribution per FG order" hint="Buckets 0–5, 5–10, 10–30, 30–50, >50% · click a bucket to list its orders" loading={loading}
+      info={"How the FG orders spread over loss-rate buckets:\n• One bar per packing type = 100% of its FG orders\n• Order rate = order loss ÷ order consumption\n• Click a bucket to list its orders"}>
       {!data.length ? (loading ? <Skeleton height={110} /> : <EmptyNote height={110} />) : (
         <>
+          {/* Reference layout: "DIRECT · 23,645 orders" above each packing type's 100% bar */}
+          <div className="flex flex-col gap-1.5">
+          {data.map((row) => (
+          <div key={row.key} className="flex flex-col gap-1">
+          <p className="text-[11px] font-bold text-[#1e293b] tabular-nums">{row.key} · {fmtInt(flows.find((f) => f.key === row.key)?.orders ?? 0)} orders</p>
           <YieldBar
-            data={data} keys={bk.map((b) => b.key)} height={data.length * 44 + 8} maxValue={100} padding={0.3}
-            hideValueAxis margin={{ top: 4, right: 8, bottom: 4, left: 64 }}
-            depKey={JSON.stringify(data)} dimmed={loading}
-            tickLabel={(fl) => `${fl}`}
+            data={[row]} keys={bk.map((b) => b.key)} height={32} maxValue={100} padding={0.05}
+            hideCategoryAxis hideValueAxis margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
+            depKey={JSON.stringify(row)} dimmed={loading}
             colorOf={(id) => bk.find((b) => b.key === id)?.color ?? "#98a2b3"}
             opacityOf={(_, id) => pickOpacity(pick, "bucket", id)}
             onClick={(_, __, id) => onPick({ dim: "bucket", value: id, label: `Loss rate ${bk.find((b) => b.key === id)?.label}` })}
@@ -253,6 +291,9 @@ export function DistributionCard({ buckets, flows, loading, pick, onPick }: {
               footer: { label: "Click", value: "list these orders" },
             })}
           />
+          </div>
+          ))}
+          </div>
           <BarLegend items={bk.map((b) => ({ label: b.label, color: b.color }))} />
         </>
       )}
@@ -273,7 +314,7 @@ export function BulkSisaCard({ reusedKg, pendingKg, rejectedKg, loading }: { reu
   const datum = { key: "sisa", ...Object.fromEntries(parts.map((p) => [p.key, share(p.kg, total)])) } as { key: string } & Record<string, number | string>;
   return (
     <YieldCard title={`Bulk sisa status · ${w.fmt(total)}`} hint="Only Rejected counts as loss" loading={loading}
-      info="Bulk left over after FG orders. The datamart gives reused, pending and rejected; reused is not split into finished / waiting QC / in production yet.">
+      info={"Bulk left over after the FG orders:\n• Reused = used again (not loss)\n• Pending = waiting for a decision (not loss)\n• Rejected = destroyed, counted as loss\n• Reused is not split into finished / waiting QC / in production yet"}>
       {total <= 0 ? (loading ? <Skeleton height={60} /> : <EmptyNote height={70} text="No bulk sisa in the selected period" />) : (
         <>
           <YieldBar

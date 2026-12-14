@@ -13,7 +13,7 @@
 import { executeQuery } from "@/lib/db";
 import { periodDateWhere, plantBinds, plantWhere, type QueryFilters } from "./shared";
 import {
-  FALLBACK_SOURCES, HIGH_LOSS_PCT, LOSS_REASONS, RATE_BUCKETS, isGrain, stageLine,
+  DN_PRODUCT_DIMS, FALLBACK_SOURCES, HIGH_LOSS_PCT, LOSS_REASONS, PARETO_TOP, PRODUCT_TABLE_TOP, RATE_BUCKETS, groupDef, isGrain, stageLine, stageValue,
   type YieldDims, type YieldGrain, type YieldPick, type YieldStage,
 } from "@/lib/yield/yieldFilters";
 
@@ -39,6 +39,12 @@ const ymd = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const grainOf = (g?: string): YieldGrain => (g && isGrain(g) ? g : "month");
 
+/** "AND col = ?" for every dim that is set, with its binds in the same order. */
+function dimPreds(conds: [string | undefined, string][]) {
+  const set = conds.filter(([v]) => !!v) as [string, string][];
+  return { sql: set.map(([, col]) => `AND ${col} = ?`).join(" "), binds: set.map(([v]) => v) };
+}
+
 /** Bucket key for a rate expression (lo inclusive, hi exclusive) — same edges as RATE_BUCKETS for the UI. */
 function bucketCase(stage: YieldStage, rate: string) {
   const whens = RATE_BUCKETS[stage].filter((b) => b.hi != null).map((b) => `WHEN ${rate} < ${b.hi} THEN '${b.key}'`).join(" ");
@@ -55,16 +61,15 @@ function bucketCase(stage: YieldStage, rate: string) {
 function upOrders(f: QueryFilters, d: YieldDims) {
   const { sql: datePred, binds } = periodDateWhere("ACTUAL_FINISH_DATE", f.period, f.startDate, f.endDate);
   const line = stageLine(d.line, "upstream");
-  const dims = [
-    d.orderType ? "AND ORDER_TYPE_NAME = ?" : "",
-    d.source ? "AND CONSUMPTION_SOURCE_NAME = ?" : "",
-    line ? "AND LINE_NAME = ?" : "",
-  ].join(" ");
+  const dims = dimPreds([
+    [stageValue(d.orderType, "upstream"), "ORDER_TYPE_NAME"], [stageValue(d.source, "upstream"), "CONSUMPTION_SOURCE_NAME"],
+    [line, "LINE_NAME"], [d.skuGroup, "SKU_GROUP_NAME"],
+  ]);
   const inner = `
     SELECT
       PROCESS_ORDER_NUMBER AS PO_NO,
       MATERIAL_NUMBER AS MAT_NO, MATERIAL_NAME AS MAT_NAME, BATCH_NUMBER AS BATCH_NO, LINE_NAME AS LINE_KEY,
-      FACTORY_NAME AS PLANT_KEY, ORDER_TYPE_NAME AS ORDER_TYPE, CONSUMPTION_SOURCE_NAME AS SRC,
+      FACTORY_NAME AS PLANT_KEY, ORDER_TYPE_NAME AS ORDER_TYPE, CONSUMPTION_SOURCE_NAME AS SRC, SKU_GROUP_NAME AS SKU_KEY,
       ACTUAL_FINISH_DATE AS FINISH_DAY,
       ${z("CONSUMPTION_QUANTITY_IN_GRAM")} AS IN_G,
       ${z("DELIVERED_QUANTITY_IN_GRAM")} AS DELIV_G,
@@ -78,20 +83,21 @@ function upOrders(f: QueryFilters, d: YieldDims) {
       IFF(SAP_CONSUMPTION_QUANTITY_IN_GRAM IS NULL AND FRO_CONSUMPTION_QUANTITY_IN_GRAM IS NULL, 1, 0) AS NOCONS,
       IFF(READY_FOR_PACKING_QUANTITY_IN_GRAM < 0, 1, 0) AS NEGPACK
     FROM ${UP_TABLE}
-    WHERE ${datePred} ${plantWhere(f.plant, "FACTORY_NAME")} ${dims}`;
-  return { inner, binds: [...binds, ...plantBinds(f.plant), ...[d.orderType, d.source, line].filter(Boolean)] };
+    WHERE ${datePred} ${plantWhere(f.plant, "FACTORY_NAME")} ${dims.sql}`;
+  return { inner, binds: [...binds, ...plantBinds(f.plant), ...dims.binds] };
 }
 
 function dnOrders(f: QueryFilters, d: YieldDims) {
   const { sql: datePred, binds } = periodDateWhere("FG_ACTUAL_FINISH_DATE", f.period, f.startDate, f.endDate);
   const line = stageLine(d.line, "downstream");
-  const dims = [
-    d.orderType ? "AND FG_ORDER_TYPE_NAME = ?" : "",
-    d.source ? "AND FG_CONSUMPTION_SOURCE_NAME = ?" : "",
-    d.mrp ? "AND FG_MRP_CONTROLLER_NAME = ?" : "",
-    line ? "AND FG_LINE_NAME = ?" : "",
-    d.packingType ? "AND PACKING_TYPE_NAME = ?" : "",
-  ].join(" ");
+  const dims = dimPreds([
+    [stageValue(d.orderType, "downstream"), "FG_ORDER_TYPE_NAME"], [stageValue(d.source, "downstream"), "FG_CONSUMPTION_SOURCE_NAME"],
+    [d.mrp, "FG_MRP_CONTROLLER_NAME"],
+    [line, "FG_LINE_NAME"], [d.packingType, "PACKING_TYPE_NAME"],
+    ...DN_PRODUCT_DIMS.map((p) => [d[p.key], p.col] as [string | undefined, string]),
+  ]);
+  // FG product attributes repeat on every refill row of the order, so MAX() is the order's value
+  const productCols = DN_PRODUCT_DIMS.map((p) => `MAX(${p.col}) AS P_${p.group.toUpperCase()}`).join(", ");
   const inner = `
     SELECT
       FG_PROCESS_ORDER_NUMBER AS PO_NO,
@@ -99,7 +105,7 @@ function dnOrders(f: QueryFilters, d: YieldDims) {
       MAX(FG_MATERIAL_NUMBER) AS MAT_NO, MAX(FG_MATERIAL_NAME) AS MAT_NAME, MAX(FG_BATCH_NUMBER) AS BATCH_NO,
       MAX(FG_LINE_NAME) AS LINE_KEY,
       MAX(FG_FACTORY_NAME) AS PLANT_KEY, MAX(FG_MRP_CONTROLLER_NAME) AS BRAND, MAX(FG_ORDER_TYPE_NAME) AS ORDER_TYPE,
-      MAX(FG_CONSUMPTION_SOURCE_NAME) AS SRC, MAX(FG_ACTUAL_FINISH_DATE) AS FINISH_DAY,
+      MAX(FG_CONSUMPTION_SOURCE_NAME) AS SRC, MAX(FG_ACTUAL_FINISH_DATE) AS FINISH_DAY, ${productCols},
       SUM(IFF(PACKING_TYPE_NAME = 'REFILL', ${z("REFILL_CONSUMPTION_QUANTITY_IN_GRAM")}, ${z("FG_CONSUMPTION_QUANTITY_IN_GRAM")})) AS IN_G,
       MAX(${z("FG_DELIVERED_QUANTITY_IN_GRAM")}) AS DELIV_G,
       SUM(${z("TOTAL_BULK_LOSS_QUANTITY_IN_GRAM")}) AS LOSS_G,
@@ -115,12 +121,9 @@ function dnOrders(f: QueryFilters, d: YieldDims) {
       MAX(IFF(FG_CONSUMPTION_SOURCE_NAME IN (${FALLBACK_IN}) OR REFILL_CONSUMPTION_SOURCE_NAME IN (${FALLBACK_IN}), 1, 0)) AS FALLBACK,
       IFF(MAX(PACKING_TYPE_NAME) = 'DIRECT' AND MAX(FG_AVG_NETTO_IN_GRAM) IS NULL, 1, 0) AS NONETTO
     FROM ${DN_TABLE}
-    WHERE ${datePred} ${plantWhere(f.plant, "FG_FACTORY_NAME")} ${dims}
+    WHERE ${datePred} ${plantWhere(f.plant, "FG_FACTORY_NAME")} ${dims.sql}
     GROUP BY FG_PROCESS_ORDER_NUMBER`;
-  return {
-    inner,
-    binds: [...binds, ...plantBinds(f.plant), ...[d.orderType, d.source, d.mrp, line, d.packingType].filter(Boolean)],
-  };
+  return { inner, binds: [...binds, ...plantBinds(f.plant), ...dims.binds] };
 }
 
 /** Order source with RATE_PCT and BUCKET_KEY (+ OVERFILL_GPC downstream). Bound once per use. */
@@ -155,6 +158,13 @@ function pickWhere(stage: YieldStage, pick: YieldPick | null): { sql: string; bi
     case "reason": {
       const col = REASON_COLS[stage][pick.value];
       return col ? { sql: `AND ${col} > 0`, binds: [] } : { sql: "AND 1 = 0", binds: [] };
+    }
+    case "group": {
+      const g = groupDef(stage, pick.group ?? "");
+      if (!g) return { sql: "AND 1 = 0", binds: [] };
+      return pick.value === "(Not set)"
+        ? { sql: `AND (${g.col} IS NULL OR ${g.col} = '')`, binds: [] }
+        : { sql: `AND ${g.col} = ?`, binds: [pick.value] };
     }
     default:
       return { sql: "", binds: [] };
@@ -354,6 +364,68 @@ export async function getYieldDownstream(f: QueryFilters, d: YieldDims = {}, gra
   };
 }
 
+// ── Loss Pareto / Loss by product ─────────────────────────────────────────────
+
+export interface YieldParetoRow { key: string; orders: number; inKg: number; lossKg: number; others?: number }
+export interface YieldPareto { rows: YieldParetoRow[]; groups: number; lossKg: number; inKg: number }
+
+/** Σ loss per group of the order source, optionally one packing type ("" = all). Unknown group → empty. */
+async function lossByGroup(f: QueryFilters, stage: YieldStage, d: YieldDims, group: string, flow: string, byFlow: boolean) {
+  const g = groupDef(stage, group);
+  if (!g) return [];
+  const src = orders(stage, f, d);
+  const flowPred = stage === "downstream" && flow ? "AND FLOW = ?" : "";
+  const rows = await executeQuery<Record<string, unknown>>(`
+    SELECT COALESCE(NULLIF(${g.col}, ''), '(Not set)') AS GROUP_KEY${byFlow ? ", COALESCE(FLOW, '(Not set)') AS FLOW_KEY" : ""},
+      COUNT(*) AS ORDERS, SUM(IN_G) AS IN_SUM, SUM(LOSS_G) AS LOSS_SUM
+    FROM (${src.sql}) uo
+    WHERE 1 = 1 ${flowPred}
+    GROUP BY COALESCE(NULLIF(${g.col}, ''), '(Not set)')${byFlow ? ", COALESCE(FLOW, '(Not set)')" : ""}
+  `, [...src.binds, ...(flowPred ? [flow] : [])]);
+  return rows.map((r) => ({
+    key: String(r.GROUP_KEY), flow: byFlow ? String(r.FLOW_KEY) : undefined,
+    orders: num(r.ORDERS), inKg: kg(r.IN_SUM), lossKg: kg(r.LOSS_SUM),
+  }));
+}
+
+/** Loss Pareto: groups by loss, largest first; the top PARETO_TOP and one "Others" row with the rest. */
+export async function getYieldPareto(f: QueryFilters, stage: YieldStage = "upstream", d: YieldDims = {}, group = "sku", flow = ""): Promise<YieldPareto> {
+  const all = (await lossByGroup(f, stage, d, group, flow, false)).sort((a, b) => b.lossKg - a.lossKg);
+  const top: YieldParetoRow[] = all.slice(0, PARETO_TOP).map(({ key, orders, inKg, lossKg }) => ({ key, orders, inKg, lossKg }));
+  const rest = all.slice(PARETO_TOP);
+  if (rest.length) {
+    top.push({
+      key: `Others (${rest.length})`, others: rest.length,
+      orders: rest.reduce((a, r) => a + r.orders, 0), inKg: rest.reduce((a, r) => a + r.inKg, 0), lossKg: rest.reduce((a, r) => a + r.lossKg, 0),
+    });
+  }
+  return {
+    rows: top, groups: all.length,
+    lossKg: all.reduce((a, r) => a + r.lossKg, 0), inKg: all.reduce((a, r) => a + r.inKg, 0),
+  };
+}
+
+export interface YieldProductCell { orders: number; inKg: number; lossKg: number }
+export interface YieldProductRow { key: string; direct: YieldProductCell; refill: YieldProductCell; total: YieldProductCell }
+export interface YieldProductTable { rows: YieldProductRow[]; groups: number; total: YieldProductRow }
+
+/** Loss by product (downstream): DIRECT, REFILL and total per product attribute, largest total loss first. */
+export async function getYieldProducts(f: QueryFilters, d: YieldDims = {}, group = "brand"): Promise<YieldProductTable> {
+  const cells = await lossByGroup(f, "downstream", d, group, "", true);
+  const zero = (): YieldProductCell => ({ orders: 0, inKg: 0, lossKg: 0 });
+  const add = (c: YieldProductCell, x: YieldProductCell) => { c.orders += x.orders; c.inKg += x.inKg; c.lossKg += x.lossKg; };
+  const byKey = new Map<string, YieldProductRow>();
+  const total: YieldProductRow = { key: "All", direct: zero(), refill: zero(), total: zero() };
+  for (const c of cells) {
+    const row = byKey.get(c.key) ?? { key: c.key, direct: zero(), refill: zero(), total: zero() };
+    byKey.set(c.key, row);
+    const part = c.flow === "REFILL" ? "refill" : "direct";
+    add(row[part], c); add(row.total, c); add(total[part], c); add(total.total, c);
+  }
+  const rows = [...byKey.values()].sort((a, b) => b.total.lossKg - a.total.lossKg);
+  return { rows: rows.slice(0, PRODUCT_TABLE_TOP), groups: rows.length, total };
+}
+
 // ── Order list ────────────────────────────────────────────────────────────────
 
 export interface YieldOrderRow {
@@ -437,17 +509,24 @@ export async function getYieldOptions() {
   const distinct = (table: string, col: string) => executeQuery<{ VAL: string }>(
     `SELECT DISTINCT ${col} AS VAL FROM ${table} WHERE ${col} IS NOT NULL ORDER BY VAL`, [],
   ).then((r) => r.map((x) => String(x.VAL)));
-  const [upTypes, dnTypes, upSrc, dnSrc, mrps, upLines, dnLines, packingTypes] = await Promise.all([
+  const [upTypes, dnTypes, upSrc, dnSrc, mrps, upLines, dnLines, packingTypes, skuGroups, ...productLists] = await Promise.all([
     distinct(UP_TABLE, "ORDER_TYPE_NAME"), distinct(DN_TABLE, "FG_ORDER_TYPE_NAME"),
     distinct(UP_TABLE, "CONSUMPTION_SOURCE_NAME"), distinct(DN_TABLE, "FG_CONSUMPTION_SOURCE_NAME"),
     distinct(DN_TABLE, "FG_MRP_CONTROLLER_NAME"),
     distinct(UP_TABLE, "LINE_NAME"), distinct(DN_TABLE, "FG_LINE_NAME"),
     distinct(DN_TABLE, "PACKING_TYPE_NAME"),
+    distinct(UP_TABLE, "SKU_GROUP_NAME"),
+    ...DN_PRODUCT_DIMS.map((p) => distinct(DN_TABLE, p.col)),
   ]);
   const merge = (a: string[], b: string[]) => [...new Set([...a, ...b])].sort();
   return {
     orderTypes: merge(upTypes, dnTypes), sources: merge(upSrc, dnSrc), mrps,
+    /** Per stage, for the Upstream / Downstream tabs (only the values that exist in that stage) */
+    upOrderTypes: upTypes, dnOrderTypes: dnTypes, upSources: upSrc, dnSources: dnSrc,
     lines: [...upLines.map((l) => `up:${l}`), ...dnLines.map((l) => `dn:${l}`)],
     packingTypes,
+    skuGroups: skuGroups.filter((v) => v !== ""),
+    /** FG product attribute values per dim key (DN_PRODUCT_DIMS) */
+    products: Object.fromEntries(DN_PRODUCT_DIMS.map((p, i) => [p.key, productLists[i].filter((v) => v !== "")])) as Record<string, string[]>,
   };
 }

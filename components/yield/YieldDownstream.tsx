@@ -9,12 +9,15 @@ import {
   BulkSisaCard, DistributionCard, OrderTable, PlantRateCard, WhereBulkGoesCard, type FlowSection,
 } from "@/components/yield/YieldVisuals";
 import {
-  CHECKS, FLOW_BAR_COLORS, FLOW_COLORS, NAVY, STAGE_LOSS_COLORS, type CheckDef, type YieldGrain, type YieldPick,
+  CHECKS, FLOW_BAR_COLORS, FLOW_COLORS, NAVY, STAGE_LOSS_COLORS, type CheckDef, type YieldDims, type YieldGrain, type YieldPick,
 } from "@/lib/yield/yieldFilters";
 import { fmtInt, fmtPct, rateOf } from "@/lib/yield/yieldFormat";
 import { SERIES_TOTAL_COLOR } from "@/lib/ui/chartConfig";
 import { TOTAL_BAR_COLOR, sumByDate } from "@/components/yield/yieldSummary";
-import { useWeight, type DownstreamData, type OrdersData, type OrdersQuery } from "@/components/yield/useYield";
+import { useWeight, type DownstreamData, type OrdersData, type OrdersQuery, type YieldPageFilters } from "@/components/yield/useYield";
+import { LossByProductCard, LossParetoCard } from "@/components/yield/YieldBreakdown";
+import { YieldAIRisks, YieldAISummary, useYieldAI } from "@/components/yield/YieldAI";
+import { YIELD_CARD_IDS } from "@/lib/yield/yieldInsight";
 
 // Yield → Bulk loss → Downstream tab (FG packing), split by packing type: DIRECT (bulk → FG) and REFILL
 // (bulk → refill → FG). Clicking the loss tree, a trend column, a plant, a distribution bucket or a packing type
@@ -22,7 +25,8 @@ import { useWeight, type DownstreamData, type OrdersData, type OrdersQuery } fro
 
 const FLOWS = ["DIRECT", "REFILL"] as const;
 
-export function YieldDownstream({ data, loading, grain, onGrain, pick, onPick, orders, ordersLoading, query, onQuery, csvUrl, onView }: {
+export function YieldDownstream({ filters, dims, data, loading, grain, onGrain, pick, onPick, orders, ordersLoading, query, onQuery, csvUrl, onView }: {
+  filters: YieldPageFilters; dims: YieldDims;
   data: DownstreamData | null; loading: boolean; grain: YieldGrain; onGrain: (g: YieldGrain) => void;
   pick: YieldPick | null; onPick: (p: YieldPick) => void;
   orders: OrdersData | null; ordersLoading: boolean; query: OrdersQuery; onQuery: (q: OrdersQuery) => void; csvUrl: string;
@@ -62,18 +66,21 @@ export function YieldDownstream({ data, loading, grain, onGrain, pick, onPick, o
     high: both((f) => fmtInt(f.checks.high)),
   };
 
+  const ai = useYieldAI("downstream", null, data);
+
   return (
     <div className="flex flex-col gap-4">
+      <YieldAISummary text={ai.insight?.summary ?? null} loading={ai.loading} onRefresh={ai.refresh} />
       <div className="grid grid-cols-2 gap-3">
-        <LossWeightCard
+        <LossWeightCard insightId={YIELD_CARD_IDS.downstream.total}
           label="Total bulk loss" valueKg={t?.lossKg} prevKg={prev?.lossKg} unit={w.unit} fmtNum={(kg) => w.num(kg)} loading={loading}
           spark={data?.spark.lossKg.map((v) => w.val(v))}
-          info="Bulk lost in packing: loading unloading, overfill, bulk sisa reject, FG reject and refills not consumed."
+          info={"Bulk lost in packing (FG orders), made of:\n• Loading unloading\n• Overfill\n• Bulk sisa reject\n• FG reject\n• Refills not consumed"}
           footerRight={data ? both((f) => w.fmt(f.lossKg)) : undefined}
         />
-        <LossRateCard
+        <LossRateCard insightId={YIELD_CARD_IDS.downstream.rate}
           label="Loss rate" loading={loading} totals={t} prev={prev} spark={data?.spark.rates}
-          info="Σ bulk loss ÷ Σ consumption of the FG orders finished in the period (DIRECT + REFILL). Never an average of order rates."
+          info={"Packing loss rate:\n• Σ bulk loss ÷ Σ consumption of the FG orders finished in the period\n• DIRECT + REFILL together\n• Never an average of order rates"}
           footerRight={data ? both((f) => fmtPct(rateOf(f.lossKg, f.inKg), 1)) : undefined}
         />
       </div>
@@ -93,6 +100,8 @@ export function YieldDownstream({ data, loading, grain, onGrain, pick, onPick, o
           cur={data ? overfillKg : null} loading={loading} footer="Actual netto − net weight" />
       </div>
 
+      <YieldAIRisks insight={ai.insight} loading={ai.loading} onRefresh={ai.refresh} />
+
       <WhereBulkGoesCard
         title="Where the bulk goes, per packing type" hint="Each packing type's consumption = 100% · hover a loss part for its definition · click it to list its orders"
         sections={sections} loading={loading} pick={pick} onPick={onPick}
@@ -101,11 +110,14 @@ export function YieldDownstream({ data, loading, grain, onGrain, pick, onPick, o
 
       <YieldTrendChart
         series={trendSeries} grain={grain} onGrain={onGrain} loading={loading} pick={pick} onPick={onPick}
+        legendNote={flowView === "all" ? "DIRECT + REFILL" : undefined}
         toggle={(
           <SegmentedToggle<"all" | (typeof FLOWS)[number]> ariaLabel="Packing type" value={flowView} onChange={setFlowView}
             options={[{ key: "all", label: "All" }, { key: "DIRECT", label: "DIRECT" }, { key: "REFILL", label: "REFILL" }]} />
         )}
       />
+
+      <LossParetoCard stage="downstream" filters={filters} dims={dims} pick={pick} onPick={onPick} />
 
       <div className="grid grid-cols-2 gap-4">
         <PlantRateCard
@@ -122,6 +134,8 @@ export function YieldDownstream({ data, loading, grain, onGrain, pick, onPick, o
       <BulkSisaCard
         reusedKg={sum((f) => f.reusedKg)} pendingKg={sum((f) => f.pendingKg)} rejectedKg={sum((f) => f.reasons.sisaReject ?? 0)} loading={loading}
       />
+
+      <LossByProductCard filters={filters} dims={dims} />
 
       <YieldCard title="Orders needing a second look" hint="DIRECT / REFILL · hover ⓘ for the rule · View POs for the list" loading={loading}>
         <CheckCards onView={(i) => onView(i.def)} items={CHECKS.downstream.map((def) => ({ def, count: checkCount[def.key], sub: def.owner, detail: checkDetail[def.key] }))} />

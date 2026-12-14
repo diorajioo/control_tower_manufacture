@@ -13,6 +13,8 @@ import {
 import { fmtInt, share } from "@/lib/yield/yieldFormat";
 import { useWeight, type DownstreamData, type UpstreamData } from "@/components/yield/useYield";
 import { combineStages, stagePlantSeries, stageTrendSeries, type StageView } from "@/components/yield/yieldSummary";
+import { YieldAIRisks, YieldAISummary, useYieldAI } from "@/components/yield/YieldAI";
+import { YIELD_CARD_IDS } from "@/lib/yield/yieldInsight";
 
 // Yield → Bulk loss → Overview tab: upstream + downstream side by side. No order list here; "View POs" opens the list.
 
@@ -60,29 +62,32 @@ export function YieldOverview({ up, dn, upLoading, dnLoading, grain, onGrain, on
 
   // All = one column (upstream + downstream loss) and one line (total loss ÷ upstream consumption, end to end)
   const trendSeries = stageTrendSeries(up, dn, stageView);
+  const ai = useYieldAI("overview", up, dn);
+  const ids = YIELD_CARD_IDS.overview;
 
   return (
     <div className="flex flex-col gap-4">
+      <YieldAISummary text={ai.insight?.summary ?? null} loading={ai.loading} onRefresh={ai.refresh} />
       <div className="grid grid-cols-4 gap-3">
         <LossWeightCard
-          label="Total bulk loss" valueKg={totalLoss} prevKg={prevLoss} unit={w.unit} fmtNum={(kg) => w.num(kg)} spark={sparkLoss} loading={loading}
-          info="Upstream (processing) loss + downstream (packing) loss. The two stages are not reconciled per batch yet, so they are added, not chained."
+          label="Total bulk loss" valueKg={totalLoss} prevKg={prevLoss} unit={w.unit} fmtNum={(kg) => w.num(kg)} spark={sparkLoss} loading={loading} insightId={ids.total}
+          info={"Bulk lost across both stages:\n• Upstream (processing, SFG orders) loss + downstream (packing, FG orders) loss\n• The stages are not reconciled per batch yet, so they are added, not chained"}
           footerRight={upT && dnT ? `Upstream ${w.fmt(upT.lossKg)} + downstream ${w.fmt(dnT.lossKg)}` : undefined}
         />
         <LossRateCard
-          label="Bulk loss rate" loading={loading} spark={both?.spark.rates}
+          label="Bulk loss rate" loading={loading} spark={both?.spark.rates} insightId={ids.rate}
           totals={both ? { ratePct: both.ratePct } : undefined} prev={both ? { ratePct: both.prevRatePct } : undefined}
-          info="All stages, end to end: (upstream loss + downstream loss) ÷ upstream consumption — the share of the bulk put into processing that is lost before it is in the FG. Downstream consumption is the same bulk again, so it is not added to the divisor."
+          info={"Bulk loss rate, end to end:\n• (upstream loss + downstream loss) ÷ upstream consumption\n• = the share of the bulk put into processing that is lost before it is in a finished good\n• Downstream consumption is the same bulk again, so it is not added to the divisor\n• Target ≤ 3%"}
           footerRight={both ? `${w.fmt(both.lossKg)} of ${w.fmt(both.inKg)} upstream` : undefined}
         />
         <LossRateCard
-          label="Upstream loss rate" loading={upLoading} totals={upT} prev={up?.prev} spark={up?.spark.rates}
-          info="Bulk processing: Σ loss ÷ Σ consumption of the SFG orders finished in the period. Never an average of order rates."
+          label="Upstream loss rate" loading={upLoading} totals={upT} prev={up?.prev} spark={up?.spark.rates} insightId={ids.up}
+          info={"Processing (upstream) loss rate:\n• Σ loss ÷ Σ consumption of the SFG orders finished in the period\n• Never an average of order rates\n• Target ≤ 3%"}
           footerRight={upT ? `${w.fmt(upT.lossKg)} of ${w.fmt(upT.inKg)} consumed` : undefined}
         />
         <LossRateCard
-          label="Downstream loss rate" loading={dnLoading} totals={dnT} prev={dn?.prev} spark={dn?.spark.rates}
-          info="Packing: Σ loss ÷ Σ consumption of the FG orders finished in the period (DIRECT + REFILL)."
+          label="Downstream loss rate" loading={dnLoading} totals={dnT} prev={dn?.prev} spark={dn?.spark.rates} insightId={ids.dn}
+          info={"Packing (downstream) loss rate:\n• Σ loss ÷ Σ consumption of the FG orders finished in the period\n• DIRECT + REFILL together\n• Target ≤ 3%"}
           footerRight={dnT ? `${w.fmt(dnT.lossKg)} of ${w.fmt(dnT.inKg)} consumed` : undefined}
         />
       </div>
@@ -94,6 +99,8 @@ export function YieldOverview({ up, dn, upLoading, dnLoading, grain, onGrain, on
         <FigureCard label="FG materials" value={fmtInt(dnT?.materials ?? 0)} cur={dnT?.materials} prev={dn?.prev.materials} loading={dnLoading} footer="Unique FG material numbers packed" />
       </div>
 
+      <YieldAIRisks insight={ai.insight} loading={ai.loading} onRefresh={ai.refresh} />
+
       <WhereBulkGoesCard
         title="Where the bulk goes" hint="One bar per stage · each stage's consumption = 100% · hover a loss part for its definition"
         sections={sections} loading={loading}
@@ -103,6 +110,7 @@ export function YieldOverview({ up, dn, upLoading, dnLoading, grain, onGrain, on
       <div className="grid grid-cols-[3fr_2fr] gap-4">
         <YieldTrendChart
           series={trendSeries} grain={grain} onGrain={onGrain} loading={loading}
+          legendNote={stageView === "all" ? "rate = total loss ÷ upstream consumption" : undefined}
           toggle={(
             <SegmentedToggle<StageView> ariaLabel="Stage" value={stageView} onChange={setStageView}
               options={[{ key: "all", label: "All" }, { key: "upstream", label: "Upstream" }, { key: "downstream", label: "Downstream" }]} />

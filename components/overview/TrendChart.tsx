@@ -17,11 +17,15 @@ import {
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { ToggleSelect } from "@/components/ui/ToggleSelect";
 import { LEAD_TIME_TARGET_DAYS } from "@/lib/lead-time/leadTimeDefinition";
+import { YieldMetricTrend } from "@/components/yield/YieldMetricTrend";
+import { GRAIN_CHOICES, type YieldGrain } from "@/lib/yield/yieldFilters";
 
 interface Filters {
   plant: string;
   startDate: string;
   endDate: string;
+  /** Header period preset — only the Yield bulk loss trend reads it (prior-period window of /api/yield) */
+  period?: string;
 }
 
 interface TrendChartProps {
@@ -62,6 +66,10 @@ export function TrendChart({ filters, kpiType, onKpiChange, chartHeight = 195, f
   const [plants,  setPlants]  = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [grain,   setGrain]   = useState<TrendGrain>("week");
+  // Yield · Bulk loss = the /yield Bulk loss trend (ClickHouse 2c), Daily → Yearly, own loading state
+  const [yieldGrain, setYieldGrain] = useState<YieldGrain>("week");
+  const [yieldLoading, setYieldLoading] = useState(false);
+  const isYield = kpiType === "bulkloss";
   const [pointStats, setPointStats] = useState<PointStats | null>(null);
   // Lead Time sub-mode: "pct" = Laney P′ (% PO > target), "avg" = XmR on average days
   const [ltMode, setLtMode] = useState<"pct" | "avg">("pct");
@@ -116,6 +124,7 @@ export function TrendChart({ filters, kpiType, onKpiChange, chartHeight = 195, f
   useEffect(() => {
     // Ignore responses from a previous metric/filter: a slow Lead Time query must not overwrite the newly picked tab
     let stale = false;
+    if (kpiType === "bulkloss") return; // YieldMetricTrend fetches its own data (its own loading state)
     setLoading(true);
     // OPE is derived from OEE × 0.8 — fetch OEE data and scale client-side. Output follows the card's FG / Bulk,
     // Productivity the card's E2E / Mixing / Filpac (upstream / downstream = the card's Mixing / Filpac rule).
@@ -273,7 +282,7 @@ export function TrendChart({ filters, kpiType, onKpiChange, chartHeight = 195, f
           <span className="text-[11.5px] font-bold text-slate-500 uppercase tracking-[0.08em] leading-none">
             {t("chart_metric_trend")}
           </span>
-          {loading && (
+          {(isYield ? yieldLoading : loading) && (
             <span className="w-3 h-3 border border-[#1E4076] border-t-transparent rounded-full animate-spin inline-block" />
           )}
         </div>
@@ -297,17 +306,24 @@ export function TrendChart({ filters, kpiType, onKpiChange, chartHeight = 195, f
             onChange={(v) => { setPView(v); setHovered(null); }}
             ariaLabel="Trend view"
           />
-          <ToggleSelect options={GRAIN_OPTIONS} value={grain} onChange={setGrain} ariaLabel="Trend granularity" align="right" />
+          {isYield
+            ? <ToggleSelect options={GRAIN_CHOICES} value={yieldGrain} onChange={setYieldGrain} ariaLabel="Trend granularity" align="right" />
+            : <ToggleSelect options={GRAIN_OPTIONS} value={grain} onChange={setGrain} ariaLabel="Trend granularity" align="right" />}
           <span className="text-[11px] bg-[#EEF4FB] text-[#16305C] px-2.5 py-0.5 rounded-full font-semibold tracking-tight whitespace-nowrap">
-            {unitLabel}
+            {isYield ? "t · loss %" : unitLabel}
           </span>
         </div>
       </div>
 
       {/* Chart */}
       {/* While new data loads (e.g. Weekly ↔ Monthly) the current chart stays, dimmed; the new lines then draw in */}
-      <div className={fillHeight ? "flex-1 min-h-0" : ""} style={{ ...(fillHeight ? undefined : { height: chartHeight }), opacity: loading && data.length > 0 ? Math.min(chartOpacity, 0.45) : chartOpacity, transition: "opacity 0.18s ease" }}>
-        {isEmpty ? (
+      <div className={fillHeight ? "flex-1 min-h-0" : ""} style={{ ...(fillHeight ? undefined : { height: chartHeight }), opacity: loading && !isYield && data.length > 0 ? Math.min(chartOpacity, 0.45) : chartOpacity, transition: "opacity 0.18s ease" }}>
+        {displayedKpiType === "bulkloss" ? (
+          <YieldMetricTrend
+            filters={{ plant: filters.plant, startDate: filters.startDate, endDate: filters.endDate, period: filters.period ?? "" }}
+            grain={yieldGrain} onLoading={setYieldLoading}
+          />
+        ) : isEmpty ? (
           <div className="h-full flex items-center justify-center text-[11px] text-gray-300">No data available</div>
         ) : (
           <LineDraw drawKey={drawKey}>
@@ -356,7 +372,7 @@ export function TrendChart({ filters, kpiType, onKpiChange, chartHeight = 195, f
       </div>
 
       {/* Legend — below the plot (standard) */}
-      {nivoData.length > 0 && (
+      {nivoData.length > 0 && displayedKpiType !== "bulkloss" && (
         <div className={cn("mt-1.5", fillHeight && "shrink-0")}>
           <LineLegend series={nivoData} hovered={hovered} onHover={setHovered} />
           <div className="mt-1 flex items-center justify-between gap-2">

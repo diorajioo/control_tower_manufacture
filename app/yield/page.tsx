@@ -26,7 +26,7 @@ import {
   YieldUnitContext, ordersUrl, useYieldDownstream, useYieldOptions, useYieldOrders, useYieldUpstream,
   type OrdersQuery, type YieldPageFilters, type YieldUnit,
 } from "@/components/yield/useYield";
-import { togglePick, type CheckDef, type YieldDims, type YieldGrain, type YieldPick, type YieldStage } from "@/lib/yield/yieldFilters";
+import { dimsKey, togglePick, type CheckDef, type YieldDims, type YieldGrain, type YieldPick, type YieldStage } from "@/lib/yield/yieldFilters";
 
 const DEFAULT_FILTERS: YieldPageFilters = {
   plant: "All Plant",
@@ -76,7 +76,7 @@ export default function YieldPage() {
   const onPick = useCallback((p: YieldPick) => setPick((cur) => togglePick(cur, p)), []);
 
   // Any filter change clears the click filter and goes back to page 1; Esc clears the click filter
-  useEffect(() => { setPick(null); }, [filters.plant, filters.startDate, filters.endDate, filters.period, dims.orderType, dims.source, dims.mrp, dims.line, dims.packingType]);
+  useEffect(() => { setPick(null); }, [filters.plant, filters.startDate, filters.endDate, filters.period, dimsKey(dims)]);
   useEffect(() => { setListQuery((q) => ({ ...q, page: 0 })); }, [filters, dims, pick, tab]);
   useEffect(() => {
     if (!pick || drawer) return;
@@ -125,6 +125,7 @@ export default function YieldPage() {
 
   const failed = part === "bulk" && ((tab !== "downstream" && up.error && !up.data) || (tab !== "upstream" && dn.error && !dn.data));
   const tabProps = {
+    filters, dims,
     grain, onGrain: setGrain, pick, onPick,
     orders: orders.data, ordersLoading: orders.loading, query: listQuery, onQuery: setListQuery,
     csvUrl: ordersUrl(stage, filters, dims, pick, listQuery, true),
@@ -170,7 +171,7 @@ export default function YieldPage() {
               <>
                 <YieldFilterCard
                   dims={dims} onChange={setDims} options={options.data} loading={options.loading}
-                  showPackingType={tab === "downstream"} unit={unit} onUnit={setUnit}
+                  tab={tab} unit={unit} onUnit={setUnit}
                 />
 
                 <div className="border-b border-slate-200 flex items-center gap-5" role="tablist">

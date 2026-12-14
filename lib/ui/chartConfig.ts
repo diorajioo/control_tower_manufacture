@@ -37,7 +37,8 @@ export const TREND_KPI_OPTIONS: { value: string; label: string; unit: string; lo
   { value: "output",       label: "Output",       unit: "pcs"   },
   { value: "productivity", label: "Productivity", unit: "pcs/mh" },
   { value: "oee",          label: "OEE",          unit: "%"     },
-  { value: "bulkloss",     label: "Yield Loss",   unit: "%"     },
+  { value: "bulkloss",     label: "Yield · Bulk loss", unit: "%" },
+  { value: "packloss",     label: "Yield · Pack loss", unit: "%", locked: true },
   { value: "energy",       label: "Energy",       unit: "",     locked: true },
 ];
 

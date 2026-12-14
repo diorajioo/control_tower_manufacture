@@ -83,6 +83,7 @@ export function YieldSection({ tacticalFilters }: { tacticalFilters: TacticalFil
           <div className="grid grid-cols-[3fr_2fr] gap-4">
             <YieldTrendChart
               series={stageTrendSeries(up.data, dn.data, stageView)} grain={grain} onGrain={setGrain} loading={loading}
+              legendNote={stageView === "all" ? "rate = total loss ÷ upstream consumption" : undefined}
               toggle={(
                 <SegmentedToggle<StageView> ariaLabel="Stage" value={stageView} onChange={setStageView}
                   options={[{ key: "all", label: "All" }, { key: "upstream", label: "Upstream" }, { key: "downstream", label: "Downstream" }]} />

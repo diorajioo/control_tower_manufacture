@@ -2,15 +2,21 @@
 
 import { withBase } from "@/lib/basePath";
 import { createContext, useContext, useEffect, useState } from "react";
-import { setPickParams, setYieldDimParams, type YieldDims, type YieldGrain, type YieldPick, type YieldStage } from "@/lib/yield/yieldFilters";
-import type { YieldDownstreamBundle, YieldOrderRow, YieldTotals, YieldUpstreamBundle } from "@/lib/queries/yield";
+import { setPickParams, setYieldDimParams, stageDims, type YieldDims, type YieldGrain, type YieldPick, type YieldStage } from "@/lib/yield/yieldFilters";
+import type { YieldDownstreamBundle, YieldOrderRow, YieldPareto, YieldProductTable, YieldTotals, YieldUpstreamBundle } from "@/lib/queries/yield";
 
 export interface YieldPageFilters { plant: string; startDate: string; endDate: string; period: string }
 
 export type UpstreamData = YieldUpstreamBundle & { prev: YieldTotals };
 export type DownstreamData = YieldDownstreamBundle & { prev: YieldTotals };
 export interface OrdersData { orders: YieldOrderRow[]; total: number; page: number; size: number }
-export interface YieldOptions { orderTypes: string[]; sources: string[]; mrps: string[]; lines: string[]; packingTypes: string[] }
+export interface YieldOptions {
+  orderTypes: string[]; sources: string[]; mrps: string[]; lines: string[]; packingTypes: string[];
+  skuGroups: string[];
+  upOrderTypes: string[]; dnOrderTypes: string[]; upSources: string[]; dnSources: string[];
+  /** FG product attribute values per dim key (DN_PRODUCT_DIMS) */
+  products: Record<string, string[]>;
+}
 export interface OrdersQuery { page: number; q: string; sort: string; dir: "asc" | "desc" }
 
 // ── Unit (Tonnes / Kg) for every weight on the page ──────────────────────────
@@ -36,7 +42,7 @@ export function useWeight() {
 /** Header filters + Yield filter card as query params (MRP / packing type only for downstream requests). */
 function params(f: YieldPageFilters, dims: YieldDims, stage?: YieldStage) {
   const p = new URLSearchParams({ plant: f.plant, startDate: f.startDate, endDate: f.endDate, period: f.period });
-  setYieldDimParams(p, stage === "upstream" ? { ...dims, mrp: "", packingType: "" } : dims);
+  setYieldDimParams(p, stage ? stageDims(dims, stage) : dims);
   return p;
 }
 
@@ -83,6 +89,21 @@ export function ordersUrl(stage: YieldStage, f: YieldPageFilters, dims: YieldDim
 
 export function useYieldOrders(stage: YieldStage, f: YieldPageFilters, dims: YieldDims, pick: YieldPick | null, q: OrdersQuery, enabled = true) {
   return useJson<OrdersData>(enabled ? ordersUrl(stage, f, dims, pick, q) : null);
+}
+
+/** Loss Pareto of a stage (group + optional packing type) — /api/yield/breakdown kind=pareto. */
+export function useYieldPareto(stage: YieldStage, f: YieldPageFilters, dims: YieldDims, group: string, flow = "", enabled = true) {
+  const p = params(f, dims, stage);
+  p.set("kind", "pareto"); p.set("stage", stage); p.set("group", group);
+  if (flow) p.set("flow", flow);
+  return useJson<YieldPareto>(enabled ? withBase(`/api/yield/breakdown?${p}`) : null);
+}
+
+/** Loss by product (downstream, DIRECT / REFILL / total) — /api/yield/breakdown kind=product. */
+export function useYieldProducts(f: YieldPageFilters, dims: YieldDims, group: string, enabled = true) {
+  const p = params(f, dims, "downstream");
+  p.set("kind", "product"); p.set("group", group);
+  return useJson<YieldProductTable>(enabled ? withBase(`/api/yield/breakdown?${p}`) : null);
 }
 
 export function useYieldOptions(enabled = true) {

@@ -4,8 +4,8 @@ import { unstable_cache } from "next/cache";
 import { authOptions } from "@/lib/auth/auth";
 import { getYieldOptions } from "@/lib/queries";
 
-// Yield page → values for the Yield filter card (order type, input source, brand).
-const cached = unstable_cache(() => getYieldOptions(), ["yield-options-v2"], { revalidate: 3600, tags: ["kpi"] });
+// Yield page → values for the Yield filter card (order type, consumption source, line, packing type, SKU group, FG product attributes).
+const cached = unstable_cache(() => getYieldOptions(), ["yield-options-v4"], { revalidate: 3600, tags: ["kpi"] });
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -14,6 +14,6 @@ export async function GET() {
     return NextResponse.json(await cached());
   } catch (err) {
     console.error("yield-options error:", err);
-    return NextResponse.json({ orderTypes: [], sources: [], mrps: [], lines: [], packingTypes: [] });
+    return NextResponse.json({ orderTypes: [], sources: [], mrps: [], lines: [], packingTypes: [], skuGroups: [], products: {}, upOrderTypes: [], dnOrderTypes: [], upSources: [], dnSources: [] });
   }
 }

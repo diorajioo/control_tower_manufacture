@@ -4,6 +4,17 @@ Derived from git log and conversation history. Most recent changes first.
 
 ---
 
+## 2026-12-14
+
+### Changed
+- Yield filter card shows only the values of the open tab: Upstream = mixing lines, SFG order types, upstream consumption sources; Downstream = packing lines, FG order types, downstream sources; Overview = both. Line, order type and consumption source picked on a stage tab are stored stage-prefixed (`up:` / `dn:`, `stageValue()` in `lib/yield/yieldFilters.ts`) and filter that stage only; a value picked on Overview filters both.
+- Yield feedback: Overview Strategic Yield Loss card has an AI one-liner (code-written cause, e.g. "Packing carries 70% of bulk loss"; shared, additive: `RegularKPICard` `oneLiner` → `KpiOneLiner` `text`); hover definitions on the Yield card, the Yield page cards, charts, filters and checks are bullet points (shared, additive: `InfoTooltip` text lines starting with "• " render as a list); Loss Pareto x-axis names wrap (up to 4 lines, full name on hover) instead of a rotated, cut label.
+- Yield page aligned with the updated CT Manufacturing Reference artifact: MRP controller filter removed; **SKU group** filter (Upstream) and **Brand · Category · Subcategory · Format · Subformat · Variant · Product code · Product name** filters (Downstream) on the real datamart columns; **Loss Pareto** on Upstream and Downstream and **Loss by product** on Downstream (`/api/yield/breakdown`, real data — the artifact used placeholders); **AI Summary**, card one-liners and **AI Risks & Recommendations** on every tab (`/api/yield/insight`, number guard, code-written fallback). Yield API cache keys now carry every dim as one `dimsKey()` (`yield-*-v4`, `yield-orders-v4`, `yield-options-v3`).
+- Yield charts aligned with the "CT Manufacturing Reference" artifact: **Loss rate by plant** is now a row layout (one bar column per stage / packing type on one shared scale, "no orders" where a plant has none, (Not set) last, All plants as a bold total row; hover = `LineTooltip` via `FloatingTooltip`, click = plant cross-filter); **Loss rate distribution per FG order** shows "DIRECT · n orders" above each 100% bar; Bulk loss trend legend adds how the line is computed (All = "rate = total loss ÷ upstream consumption", Downstream All = "DIRECT + REFILL"; also on the Tactical Yield section); Yield Tactical cards say "No prior period data" when there is no prior value.
+- Overview Yield (CT Manufacturing Reference): Metric Trend "Yield Loss" → **Yield · Bulk loss** = the `/yield` Bulk loss trend (total loss columns + end-to-end rate line, Daily → Yearly, ClickHouse 2c; `YieldMetricTrend`, `YieldTrendChart bare`) instead of the `OLAH_SAP` XmR line; **Yield · Pack loss** added locked. Strategic Yield Loss card and the Yield page loss cards say "No prior period data" when there is no prior value (shared, additive: `RegularKPICard` `priorEmptyText` → `KpiPriorLine` `emptyText`; other cards unchanged).
+
+---
+
 ## 2026-12-09 (later)
 
 ### Changed
