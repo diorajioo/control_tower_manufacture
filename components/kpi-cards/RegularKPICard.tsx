@@ -49,6 +49,8 @@ export interface RegularKPICardProps {
   targetText: string;
   /** Text after "vs prior period", e.g. the prior value "(12.3)" */
   priorSuffix?: string;
+  /** Prior-period line when the card has data but no comparison (default "No data") */
+  priorEmptyText?: string;
   sparkline?: number[];
   sparkUnit?: string;
   /** Click on the sparkline → switch the trend chart to this KPI */
@@ -62,6 +64,8 @@ export interface RegularKPICardProps {
   toggle?: ReactNode;
   /** KPI id whose AI one-liner (KpiOneLiner) shows as a bar below the status rows */
   insightId?: string;
+  /** One-liner text given by the card itself (instead of the AI Summary store), e.g. Yield Loss */
+  oneLiner?: string;
   /** Status from the target instead of the trend (e.g. bulk loss ≤ 3%); null = no data */
   status?: "on" | "risk" | "off" | null;
 }
@@ -75,6 +79,7 @@ export function RegularKPICard({
   inverse = false,
   targetText,
   priorSuffix,
+  priorEmptyText,
   sparkline = [],
   sparkUnit,
   onSparkClick,
@@ -84,6 +89,7 @@ export function RegularKPICard({
   compact = false,
   toggle,
   insightId,
+  oneLiner,
   status,
 }: RegularKPICardProps) {
   const { t } = useT();
@@ -119,13 +125,13 @@ export function RegularKPICard({
               <KpiTargetLine text={targetText} />
               <StatusPill color={tone.color} bg={tone.bg} border={tone.border} label={statusLabel} />
               {/* No-data cards keep every row (same format as data cards) */}
-              <KpiPriorLine pct={noData ? null : trend} color={trendTone.color} suffix={priorSuffix} />
+              <KpiPriorLine pct={noData ? null : trend} color={trendTone.color} suffix={priorSuffix} emptyText={noData ? undefined : priorEmptyText} />
             </div>
           </Fade>
           <KpiSparkline data={spark} caption={`${spark.length} weeks · ${sparkUnit ?? unit}`} z={z} onClick={onSparkClick} label={label} />
         </div>
 
-        <KpiOneLiner id={insightId} z={z} />
+        <KpiOneLiner id={insightId} z={z} text={noData ? undefined : oneLiner} />
         <div style={{ height: z(12) }} />
       </div>
 

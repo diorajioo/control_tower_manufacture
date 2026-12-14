@@ -49,9 +49,9 @@ export function StatusPill({ color, bg, border, label }: { color: string; bg: st
 }
 
 /** "↑ 3.9% vs prior period" — tone color; gray "No prior period data" when there is no comparison. */
-export function KpiPriorLine({ pct, color, suffix }: { pct: number | null; color: string; suffix?: string }) {
+export function KpiPriorLine({ pct, color, suffix, emptyText }: { pct: number | null; color: string; suffix?: string; emptyText?: string }) {
   const { t } = useT();
-  if (pct === null) return <div style={{ fontSize: 11, color: GRAY }}>{t("empty_no_data")}</div>;
+  if (pct === null) return <div style={{ fontSize: 11, color: GRAY }}>{emptyText ?? t("empty_no_data")}</div>;
   const arrow = pct > 0 ? "↑" : pct < 0 ? "↓" : "→";
   return (
     <div style={{ fontSize: 11, color: GRAY, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>

@@ -5,8 +5,22 @@ import { Info } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/ui/utils";
 
+/** Text with "\n": one block per line; lines starting with "• " render as bullet points. */
+function TooltipText({ text }: { text: string }) {
+  if (!text.includes("\n")) return <>{text}</>;
+  return (
+    <span className="flex flex-col gap-0.5">
+      {text.split("\n").filter((l) => l.trim()).map((l, i) =>
+        l.startsWith("• ")
+          ? <span key={i} className="flex gap-1.5"><span aria-hidden className="text-slate-400">•</span><span>{l.slice(2)}</span></span>
+          : <span key={i} className={i > 0 ? "mt-1" : undefined}>{l}</span>,
+      )}
+    </span>
+  );
+}
+
 interface InfoTooltipProps {
-  /** Plain explanation (short tooltips) */
+  /** Plain explanation (short tooltips). "\n" = new line; "• " at the start of a line = bullet point */
   text?: string;
   /** Labelled rules — label column on the left, text on the right (long tooltips, e.g. chart rules) */
   rows?: { label: string; text: string }[];
@@ -89,7 +103,7 @@ export function InfoTooltip({ text, rows, footer, size = 12, width = 224, classN
               visibility: pos.below === null ? "hidden" : "visible",
             }}
           >
-            {text}
+            {text && <TooltipText text={text} />}
             {rows && (
               <span className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5" style={{ display: "grid" }}>
                 {rows.map((r) => (

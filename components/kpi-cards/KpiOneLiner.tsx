@@ -18,8 +18,9 @@ export function setKpiOneLiners(next: Lines | null) {
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
-export function KpiOneLiner({ id, z = (n: number) => n }: { id?: string; z?: (n: number) => number }) {
-  const text = useSyncExternalStore(subscribe, () => (id ? lines[id] : undefined), () => undefined);
+export function KpiOneLiner({ id, z = (n: number) => n, text: own }: { id?: string; z?: (n: number) => number; text?: string }) {
+  const stored = useSyncExternalStore(subscribe, () => (id ? lines[id] : undefined), () => undefined);
+  const text = own ?? stored;
   if (!text) return null;
   return (
     <div
