@@ -8,8 +8,8 @@ import { type TacticalFilters } from "@/components/tactical/types";
 import { FigureCard } from "@/components/yield/YieldCards";
 import { YieldTrendChart } from "@/components/yield/YieldTrendChart";
 import { PlantRateCard } from "@/components/yield/YieldVisuals";
-import { LossPartToggle, PACK_LOSS_TARGET_PCT, type LossPart } from "@/components/yield/YieldKPICard";
-import { useWeight, useYieldDownstream, useYieldUpstream } from "@/components/yield/useYield";
+import { LossPartToggle, PACK_LOSS_TARGET_PCT, YieldUnitToggle, type LossPart, type OverviewYieldUnit } from "@/components/yield/YieldKPICard";
+import { YieldUnitContext, useWeight, useYieldDownstream, useYieldUpstream } from "@/components/yield/useYield";
 import { combineStages, stagePlantSeries, stageTrendSeries, type StageView } from "@/components/yield/yieldSummary";
 import { BULK_LOSS_TARGET_PCT } from "@/lib/kpi/alerts";
 import type { YieldGrain } from "@/lib/yield/yieldFilters";
@@ -18,6 +18,15 @@ import type { YieldGrain } from "@/lib/yield/yieldFilters";
 // Bulk loss reads the same /api/yield bundles as the Yield page (all orders, no Yield filter card); Pack loss = coming soon.
 
 export function YieldSection({ tacticalFilters }: { tacticalFilters: TacticalFilters }) {
+  const [unit, setUnit] = useState<OverviewYieldUnit>("t");
+  return (
+    <YieldUnitContext.Provider value={unit}>
+      <YieldSectionBody tacticalFilters={tacticalFilters} unit={unit} onUnit={setUnit} />
+    </YieldUnitContext.Provider>
+  );
+}
+
+function YieldSectionBody({ tacticalFilters, unit, onUnit }: { tacticalFilters: TacticalFilters; unit: OverviewYieldUnit; onUnit: (u: OverviewYieldUnit) => void }) {
   const w = useWeight();
   const [part, setPart] = useState<LossPart>("bulk");
   const [grain, setGrain] = useState<YieldGrain>("month");
@@ -30,6 +39,12 @@ export function YieldSection({ tacticalFilters }: { tacticalFilters: TacticalFil
   const upT = up.data?.totals, dnT = dn.data?.totals;
   const loading = up.loading || dn.loading;
   const failed = (up.error || dn.error) && !loading;
+  // Rates by weight, or by value in IDR (Σ loss value ÷ Σ consumption value)
+  const bothRate = both ? w.rate(both) : null;
+  const bothPrev = both ? w.rate({ lossKg: both.prevLossKg, inKg: both.prevInKg, lossIdr: both.prevLossIdr, inIdr: both.prevInIdr }) : null;
+  const sparkRates = (s?: { lossKg: number[]; inKg: number[]; lossIdr: number[]; inIdr: number[] }) =>
+    s?.lossKg.map((l, i) => Number((w.rate({ lossKg: l, inKg: s.inKg[i] ?? 0, lossIdr: s.lossIdr[i], inIdr: s.inIdr[i] }) ?? 0).toFixed(2)));
+  const bothSpark = both ? sparkRates(both.spark) : undefined;
 
   return (
     <div className="flex flex-col gap-4">
@@ -37,6 +52,7 @@ export function YieldSection({ tacticalFilters }: { tacticalFilters: TacticalFil
         title="Yield"
         right={(
           <>
+            {part === "bulk" && <YieldUnitToggle value={unit} onChange={onUnit} />}
             <LossPartToggle value={part} onChange={setPart} />
             <Link href="/yield" className="text-[11px] font-semibold text-[#1E4076] hover:text-[#16305C] hover:underline" style={{ fontFamily: "Lato, sans-serif" }}>
               Open Yield page →
@@ -59,24 +75,25 @@ export function YieldSection({ tacticalFilters }: { tacticalFilters: TacticalFil
           )}
           <div className="grid grid-cols-4 gap-3">
             <FigureCard
-              label="Total bulk loss" value={w.num(both?.lossKg ?? 0)} unit={w.unit} lossLike loading={loading}
-              cur={both?.lossKg} prev={both?.prevLossKg} spark={both?.spark.lossKg.map((v) => w.val(v))}
-              footer={upT && dnT ? `${w.fmt(upT.lossKg)} upstream + ${w.fmt(dnT.lossKg)} downstream` : undefined}
+              label="Total bulk loss" value={w.lossCard(both?.lossKg ?? 0, both?.lossIdr).value} unit={w.lossCard(both?.lossKg ?? 0, both?.lossIdr).unit} lossLike loading={loading}
+              cur={w.m(both?.lossKg, both?.lossIdr)} prev={w.m(both?.prevLossKg, both?.prevLossIdr)}
+              spark={both?.spark.lossKg.map((v, i) => w.lossVal(v, both.spark.lossIdr[i]))}
+              footer={upT && dnT ? `${w.loss(upT.lossKg, upT.lossIdr)} upstream + ${w.loss(dnT.lossKg, dnT.lossIdr)} downstream` : undefined}
             />
             <FigureCard
-              label="Bulk loss rate" value={both?.ratePct != null ? both.ratePct.toFixed(2) : "—"} unit="%" lossLike loading={loading}
-              cur={both?.ratePct} prev={both?.prevRatePct} spark={both?.spark.rates}
-              footer={both ? `Target ≤ ${BULK_LOSS_TARGET_PCT}% · ${w.fmt(both.lossKg)} of ${w.fmt(both.inKg)} upstream` : undefined}
+              label="Bulk loss rate" value={bothRate != null ? bothRate.toFixed(2) : "—"} unit="%" lossLike loading={loading}
+              cur={bothRate} prev={bothPrev} spark={bothSpark}
+              footer={both ? `Target ≤ ${BULK_LOSS_TARGET_PCT}% · ${w.loss(both.lossKg, both.lossIdr)} of ${w.inAmt(both)} upstream` : undefined}
             />
             <FigureCard
-              label="Upstream loss rate" value={upT?.ratePct != null ? upT.ratePct.toFixed(2) : "—"} unit="%" lossLike loading={up.loading}
-              cur={upT?.ratePct} prev={up.data?.prev.ratePct} spark={up.data?.spark.rates}
-              footer={upT ? `Processing · ${w.fmt(upT.lossKg)} of ${w.fmt(upT.inKg)}` : undefined}
+              label="Upstream loss rate" value={w.rate(upT) != null ? w.rate(upT)!.toFixed(2) : "—"} unit="%" lossLike loading={up.loading}
+              cur={w.rate(upT)} prev={w.rate(up.data?.prev)} spark={sparkRates(up.data?.spark)}
+              footer={upT ? `Processing · ${w.loss(upT.lossKg, upT.lossIdr)} of ${w.inAmt(upT)}` : undefined}
             />
             <FigureCard
-              label="Downstream loss rate" value={dnT?.ratePct != null ? dnT.ratePct.toFixed(2) : "—"} unit="%" lossLike loading={dn.loading}
-              cur={dnT?.ratePct} prev={dn.data?.prev.ratePct} spark={dn.data?.spark.rates}
-              footer={dnT ? `Filling · ${w.fmt(dnT.lossKg)} of ${w.fmt(dnT.inKg)}` : undefined}
+              label="Downstream loss rate" value={w.rate(dnT) != null ? w.rate(dnT)!.toFixed(2) : "—"} unit="%" lossLike loading={dn.loading}
+              cur={w.rate(dnT)} prev={w.rate(dn.data?.prev)} spark={sparkRates(dn.data?.spark)}
+              footer={dnT ? `Filling · ${w.loss(dnT.lossKg, dnT.lossIdr)} of ${w.inAmt(dnT)}` : undefined}
             />
           </div>
 

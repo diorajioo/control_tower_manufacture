@@ -9,7 +9,7 @@ import { YieldCard, EmptyNote, Skeleton } from "@/components/yield/YieldParts";
 import {
   PARETO_GROUPS, STAGE_BAR_COLORS, STAGE_COLORS, groupDef, type YieldPick, type YieldStage, type YieldDims,
 } from "@/lib/yield/yieldFilters";
-import { fmtInt, fmtKg, fmtPct, rateOf } from "@/lib/yield/yieldFormat";
+import { fmtIdrFull, fmtInt, fmtKg, fmtPct, idrScale } from "@/lib/yield/yieldFormat";
 import { useWeight, useYieldPareto, useYieldProducts, type YieldPageFilters } from "@/components/yield/useYield";
 
 // Loss Pareto (Upstream / Downstream tabs) and Loss by product (Downstream) — CT Manufacturing Reference, 2026-12-14.
@@ -49,7 +49,9 @@ export function LossParetoCard({ stage, filters, dims, pick, onPick }: {
   const groups = PARETO_GROUPS[stage];
   const [group, setGroup] = useState(groups[0].key);
   const [flow, setFlow] = useState<"" | "DIRECT" | "REFILL">("");
-  const { data, loading } = useYieldPareto(stage, filters, dims, group, stage === "downstream" ? flow : "");
+  const measure = w.isIdr ? "idr" : "kg";
+  const { data, loading } = useYieldPareto(stage, filters, dims, group, stage === "downstream" ? flow : "", measure);
+  const mOf = (r: { lossKg: number; lossIdr: number }) => (w.isIdr ? r.lossIdr : r.lossKg);
   // Column width → characters per label line (~5.2 px per character at 9.5 px)
   const plotRef = useRef<HTMLDivElement>(null);
   const [plotW, setPlotW] = useState(900);
@@ -64,14 +66,18 @@ export function LossParetoCard({ stage, filters, dims, pick, onPick }: {
   const barColor = STAGE_BAR_COLORS[stage], lineColor = STAGE_COLORS[stage];
 
   const rows = data?.rows ?? [];
-  const total = data?.lossKg ?? 0;
+  const total = data ? mOf(data) : 0;
   const pct = (v: number) => (total > 0 ? (v / total) * 100 : 0);
-  const pts = rows.map((r, i) => ({ ...r, share: pct(r.lossKg), cum: pct(rows.slice(0, i + 1).reduce((a, x) => a + x.lossKg, 0)) }));
-  const chartData: Row[] = pts.map((p) => ({ key: p.key, loss: w.val(p.lossKg) }));
+  const pts = rows.map((r, i) => ({ ...r, share: pct(mOf(r)), cum: pct(rows.slice(0, i + 1).reduce((a, x) => a + mOf(x), 0)) }));
+  const chartData: Row[] = pts.map((p) => ({ key: p.key, loss: w.lossVal(p.lossKg, p.lossIdr) }));
   const maxV = Math.max(1e-9, ...chartData.map((d) => d.loss));
   const valueTop = maxV * 1.15;
-  const dec = w.unit === "kg" ? 0 : maxV >= 10 ? 1 : 2;
-  const num = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  // IDR: one scale (K / M / bn) for the whole chart
+  const idr = idrScale(maxV);
+  const sc = (v: number) => (w.isIdr ? v / idr.div : v);
+  const dec = w.isIdr ? (sc(maxV) >= 100 ? 0 : 1) : w.unit === "kg" ? 0 : maxV >= 10 ? 1 : 2;
+  const num = (v: number) => sc(v).toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  const lossUnitLabel = w.isIdr ? `Rp${idr.suffix ? " " + idr.suffix : ""}` : w.unit;
   const n80 = pts.findIndex((p) => p.cum >= 80) + 1;
   const charsPerLine = Math.max(6, Math.floor((plotW / Math.max(1, pts.length)) * 0.92 / 5.2));
   const picked = (k: string) => pick?.dim === "group" && pick.group === group ? (pick.value === k ? 1 : 0.3) : 1;
@@ -117,7 +123,7 @@ export function LossParetoCard({ stage, filters, dims, pick, onPick }: {
       )}
     >
       {rows.length === 0 ? (loading ? <Skeleton height={300} /> : <EmptyNote height={300} />) : (
-        <Fade depKey={`${group}|${flow}|${w.unit}|${rows.map((r) => r.key).join(",")}`}>
+        <Fade depKey={`${group}|${flow}|${w.mode}|${rows.map((r) => r.key).join(",")}`}>
           <div ref={plotRef} style={{ height: 320, opacity: loading ? 0.45 : 1, transition: "opacity 0.18s ease" }} className="[&_svg_rect]:cursor-pointer">
             <ResponsiveBar<Row>
               data={chartData} keys={["loss"]} indexBy="key" theme={LINE_THEME} margin={MARGIN} padding={0.38}
@@ -128,7 +134,7 @@ export function LossParetoCard({ stage, filters, dims, pick, onPick }: {
                 return picked(String(bar.indexValue)) < 1 ? `${base}55` : base;
               }}
               borderRadius={1} enableLabel={false} enableGridX={false} gridYValues={4}
-              axisLeft={{ tickSize: 0, tickPadding: 8, tickValues: 4, format: (v) => `${num(Number(v))}${w.unit === "t" ? " t" : ""}` }}
+              axisLeft={{ tickSize: 0, tickPadding: 8, tickValues: 4, format: (v) => `${num(Number(v))}${w.isIdr ? "" : w.unit === "t" ? " t" : ""}` }}
               axisBottom={{
                 tickSize: 0,
                 renderTick: (tick) => {
@@ -156,9 +162,10 @@ export function LossParetoCard({ stage, filters, dims, pick, onPick }: {
                   <LineTooltip
                     title={p.key} subtitle={`${g.label}${flowNote}`}
                     rows={[
-                      { label: "Loss", color: p.others ? OTHERS_COLOR : barColor, value: fmtKg(p.lossKg), sub: `${p.share.toFixed(1)}% of the stage loss` },
+                      { label: "Loss", color: p.others ? OTHERS_COLOR : barColor, value: fmtKg(p.lossKg), sub: w.isIdr ? undefined : `${p.share.toFixed(1)}% of the stage loss` },
+                      { label: "Value", value: fmtIdrFull(p.lossIdr), sub: w.isIdr ? `${p.share.toFixed(1)}% of the stage loss value` : undefined },
                       { label: "Cumulative", color: lineColor, value: `${p.cum.toFixed(1)}%` },
-                      { label: "Loss rate", value: fmtPct(rateOf(p.lossKg, p.inKg)), sub: `${fmtKg(p.lossKg)} of ${fmtKg(p.inKg)} · ${fmtInt(p.orders)} orders` },
+                      { label: "Loss rate", value: fmtPct(w.rate(p)), sub: `${w.full(p.lossKg, p.lossIdr)} of ${w.full(p.inKg, p.inIdr)} · ${fmtInt(p.orders)} orders` },
                     ]}
                     footer={p.others ? undefined : { label: "Click", value: "list these orders" }}
                     nowrap
@@ -172,9 +179,9 @@ export function LossParetoCard({ stage, filters, dims, pick, onPick }: {
       )}
       {rows.length > 0 && (
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-0.5 mt-1.5 text-[10.5px] text-slate-500" style={{ fontFamily: "Lato, sans-serif" }}>
-          <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: barColor }} />Loss ({w.unit})</span>
-          <span className="flex items-center gap-1.5"><span className="w-3 h-[3px] rounded" style={{ background: lineColor }} />Cumulative % of loss</span>
-          <span className="text-[#98a2b3]">{n80 > 0 ? `${n80} of ${fmtInt(data?.groups ?? 0)} ${g.label.toLowerCase()} values make 80% of the loss` : ""}</span>
+          <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: barColor }} />Loss ({lossUnitLabel})</span>
+          <span className="flex items-center gap-1.5"><span className="w-3 h-[3px] rounded" style={{ background: lineColor }} />Cumulative % of loss{w.isIdr ? " value" : ""}</span>
+          <span className="text-[#98a2b3]">{n80 > 0 ? `${n80} of ${fmtInt(data?.groups ?? 0)} ${g.label.toLowerCase()} values make 80% of the loss${w.isIdr ? " value" : ""}` : ""}</span>
         </div>
       )}
     </YieldCard>
@@ -188,17 +195,23 @@ const PRODUCT_GROUPS = PARETO_GROUPS.downstream.filter((x) => x.key !== "line");
 export function LossByProductCard({ filters, dims }: { filters: YieldPageFilters; dims: YieldDims }) {
   const w = useWeight();
   const [group, setGroup] = useState(PRODUCT_GROUPS[0].key);
-  const { data, loading } = useYieldProducts(filters, dims, group);
+  const { data, loading } = useYieldProducts(filters, dims, group, w.isIdr ? "idr" : "kg");
+  const mOf = (c: { lossKg: number; lossIdr: number }) => (w.isIdr ? c.lossIdr : c.lossKg);
+  const idrS = idrScale(Math.max(0, ...(data?.rows ?? []).map((r) => r.total.lossIdr)));
+  const lossTxt = (c: { lossKg: number; lossIdr: number }) => (w.isIdr
+    ? (c.lossIdr / idrS.div).toLocaleString("en-US", { minimumFractionDigits: idrS.d, maximumFractionDigits: idrS.d })
+    : w.num(c.lossKg, w.unit === "t" ? 1 : 0));
+  const lossHead = w.isIdr ? `Rp${idrS.suffix ? " " + idrS.suffix : ""}` : w.unit;
   const g = groupDef("downstream", group)!;
   const rows = data?.rows ?? [];
-  const maxLoss = Math.max(1e-9, ...rows.map((r) => r.total.lossKg));
+  const maxLoss = Math.max(1e-9, ...rows.map((r) => mOf(r.total)));
   const th = "px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.04em] text-slate-500 whitespace-nowrap";
   const td = "px-2.5 py-1.5 tabular-nums whitespace-nowrap";
-  const rate = (c: { lossKg: number; inKg: number }) => (c.inKg > 0 ? fmtPct(rateOf(c.lossKg, c.inKg), 2) : "–");
-  const cells = (c: { orders: number; lossKg: number; inKg: number }) => (
+  const rate = (c: { lossKg: number; inKg: number; lossIdr: number; inIdr: number }) => (c.inKg > 0 ? fmtPct(w.rate(c), 2) : "–");
+  const cells = (c: { orders: number; lossKg: number; lossIdr: number; inKg: number; inIdr: number }) => (
     <>
       <td className={`${td} text-right border-l border-[#EBEBEB]`}>{c.orders ? fmtInt(c.orders) : "–"}</td>
-      <td className={`${td} text-right`}>{c.orders ? w.num(c.lossKg, w.unit === "t" ? 1 : 0) : "–"}</td>
+      <td className={`${td} text-right`} title={c.orders ? fmtIdrFull(c.lossIdr) : undefined}>{c.orders ? lossTxt(c) : "–"}</td>
       <td className={`${td} text-right`}>{c.orders ? rate(c) : "–"}</td>
     </>
   );
@@ -214,7 +227,7 @@ export function LossByProductCard({ filters, dims }: { filters: YieldPageFilters
       )}
     >
       {rows.length === 0 ? (loading ? <Skeleton height={220} /> : <EmptyNote height={160} />) : (
-        <Fade depKey={`${group}|${w.unit}|${rows.length}|${rows[0]?.key}`}>
+        <Fade depKey={`${group}|${w.mode}|${rows.length}|${rows[0]?.key}`}>
           <div className="max-h-[440px] overflow-auto rounded-md border border-[#EBEBEB]" style={{ opacity: loading ? 0.45 : 1, transition: "opacity 0.18s ease", fontFamily: "Lato, sans-serif" }}>
             <table className="w-full text-[11.5px] text-[#2A3D4A]">
               <thead className="sticky top-0 bg-[#F7F8FA] z-[1]">
@@ -227,10 +240,10 @@ export function LossByProductCard({ filters, dims }: { filters: YieldPageFilters
                 <tr>
                   {["DIRECT", "REFILL"].flatMap((f) => [
                     <th key={`${f}-o`} className={`${th} text-right border-l border-[#EBEBEB]`}>FG orders</th>,
-                    <th key={`${f}-l`} className={`${th} text-right`}>Loss ({w.unit})</th>,
+                    <th key={`${f}-l`} className={`${th} text-right`}>Loss ({lossHead})</th>,
                     <th key={`${f}-r`} className={`${th} text-right`}>Rate</th>,
                   ])}
-                  <th className={`${th} text-left border-l border-[#EBEBEB]`}>Loss ({w.unit})</th>
+                  <th className={`${th} text-left border-l border-[#EBEBEB]`}>Loss ({lossHead})</th>
                   <th className={`${th} text-right`}>Rate</th>
                 </tr>
               </thead>
@@ -241,8 +254,8 @@ export function LossByProductCard({ filters, dims }: { filters: YieldPageFilters
                     {cells(r.direct)}
                     {cells(r.refill)}
                     <td className={`${td} border-l border-[#EBEBEB]`}>
-                      <span className="inline-block h-2 rounded-sm align-middle mr-1.5" style={{ width: `${Math.max(2, (r.total.lossKg / maxLoss) * 90)}px`, background: "#b45309" }} />
-                      {w.num(r.total.lossKg, w.unit === "t" ? 1 : 0)}
+                      <span className="inline-block h-2 rounded-sm align-middle mr-1.5" style={{ width: `${Math.max(2, (mOf(r.total) / maxLoss) * 90)}px`, background: "#b45309" }} />
+                      {lossTxt(r.total)}
                     </td>
                     <td className={`${td} text-right`}>{rate(r.total)}</td>
                   </tr>
@@ -252,7 +265,7 @@ export function LossByProductCard({ filters, dims }: { filters: YieldPageFilters
                     <td className={td}>All</td>
                     {cells(data.total.direct)}
                     {cells(data.total.refill)}
-                    <td className={`${td} border-l border-[#EBEBEB]`}>{w.num(data.total.total.lossKg, w.unit === "t" ? 1 : 0)}</td>
+                    <td className={`${td} border-l border-[#EBEBEB]`}>{lossTxt(data.total.total)}</td>
                     <td className={`${td} text-right`}>{rate(data.total.total)}</td>
                   </tr>
                 )}
@@ -260,7 +273,7 @@ export function LossByProductCard({ filters, dims }: { filters: YieldPageFilters
             </table>
           </div>
           <p className="mt-2 text-[10.5px] text-[#98a2b3]">
-            From the FG order. Sorted by total loss{data && data.groups > rows.length ? ` · top ${rows.length} of ${fmtInt(data.groups)} ${g.label.toLowerCase()} values; All = every order in the filters` : ""}.
+            From the FG order. Sorted by total loss{w.isIdr ? " value" : ""}{data && data.groups > rows.length ? ` · top ${rows.length} of ${fmtInt(data.groups)} ${g.label.toLowerCase()} values; All = every order in the filters` : ""}.
           </p>
         </Fade>
       )}

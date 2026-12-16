@@ -3,7 +3,7 @@
 import { RegularKPICard } from "@/components/kpi-cards/RegularKPICard";
 import { TKpiCard } from "@/components/tactical/TacticalCards";
 import { BULK_LOSS_TARGET_PCT, bulkLossStatus } from "@/lib/kpi/alerts";
-import type { YieldTotals } from "@/lib/queries/yield";
+import { useWeight, type RateParts } from "@/components/yield/useYield";
 
 // Yield page cards in the Overview card formats (user decision 2026-12-09):
 //   • loss rates → Strategic card (RegularKPICard): target ≤ 3%, status from the target, vs prior period, 10-week sparkline
@@ -16,16 +16,24 @@ function CardSkeleton({ tall }: { tall?: boolean }) {
   return <div className={`rounded-lg border border-[#EBEBEB] bg-white animate-pulse ${tall ? "h-[188px]" : "h-[132px]"}`} />;
 }
 
-/** Strategic loss-rate card: "1.26 %", Target ≤ 3%, On Track / At Risk / Off Track from the target. */
+/** Weekly loss + consumption (weight and value) — the sparkline of a rate card */
+export interface RateSpark { lossKg: number[]; inKg: number[]; lossIdr?: number[]; inIdr?: number[] }
+
+/** Strategic loss-rate card: "1.26 %", Target ≤ 3%, On Track / At Risk / Off Track from the target.
+ *  Rate = Σ loss ÷ Σ consumption by weight, or by value in IDR mode (useWeight().rate). */
 export function LossRateCard({ label, info, totals, prev, spark, footerRight, loading, insightId }: {
-  /** Only ratePct is read, so a combined (both-stage) rate can be passed as { ratePct } */
-  label: string; info: string; totals: Pick<YieldTotals, "ratePct"> | undefined; prev: Pick<YieldTotals, "ratePct"> | undefined;
-  spark: number[] | undefined; footerRight?: string; loading: boolean;
+  label: string; info: string; totals: RateParts | null | undefined; prev: RateParts | null | undefined;
+  spark: RateSpark | undefined; footerRight?: string; loading: boolean;
   /** KpiOneLiner id (Yield page AI one-liner) */
   insightId?: string;
 }) {
+  const w = useWeight();
   if (loading && !totals) return <CardSkeleton tall />;
-  const rate = totals?.ratePct ?? null;
+  const rate = w.rate(totals);
+  const prevRate = w.rate(prev);
+  const sparkRates = (spark?.lossKg ?? []).map((_, i) => Number((w.rate({
+    lossKg: spark!.lossKg[i], inKg: spark!.inKg[i] ?? 0, lossIdr: spark!.lossIdr?.[i], inIdr: spark!.inIdr?.[i],
+  }) ?? 0).toFixed(2)));
   return (
     <RegularKPICard
       label={label}
@@ -34,12 +42,12 @@ export function LossRateCard({ label, info, totals, prev, spark, footerRight, lo
       unit="%"
       targetText={`Target ≤ ${BULK_LOSS_TARGET_PCT}%`}
       status={bulkLossStatus(rate)}
-      trend={relChange(rate, prev?.ratePct)}
+      trend={relChange(rate, prevRate)}
       inverse
-      priorSuffix={prev?.ratePct != null ? `(${prev.ratePct.toFixed(2)}%)` : undefined}
+      priorSuffix={prevRate != null ? `(${prevRate.toFixed(2)}%)` : undefined}
       priorEmptyText="No prior period data"
-      sparkline={spark ?? []}
-      sparkUnit="loss rate %"
+      sparkline={sparkRates}
+      sparkUnit={w.isIdr ? "loss rate % (value)" : "loss rate %"}
       footerRight={footerRight}
       insightId={insightId}
       noData={!totals || rate == null}
@@ -47,26 +55,32 @@ export function LossRateCard({ label, info, totals, prev, spark, footerRight, lo
   );
 }
 
-/** Strategic card for a loss weight (no target defined): status from the trend vs prior period (a rise is bad). */
-export function LossWeightCard({ label, info, valueKg, prevKg, unit, fmtNum, spark, footerRight, loading, insightId }: {
+/** Strategic card for a loss amount (no target defined): status from the trend vs prior period (a rise is bad).
+ *  Shows the loss weight (t / kg) or, in IDR mode, its value in Rupiah — the change vs prior period uses the same measure. */
+export function LossWeightCard({ label, info, valueKg, prevKg, valueIdr, prevIdr, sparkKg, sparkIdr, footerRight, loading, insightId }: {
   label: string; info: string; valueKg: number | null | undefined; prevKg: number | null | undefined;
-  unit: string; fmtNum: (kg: number) => string; spark: number[] | undefined; footerRight?: string; loading: boolean;
+  valueIdr: number | null | undefined; prevIdr: number | null | undefined;
+  sparkKg: number[] | undefined; sparkIdr: number[] | undefined; footerRight?: string; loading: boolean;
   insightId?: string;
 }) {
+  const w = useWeight();
   if (loading && valueKg == null) return <CardSkeleton tall />;
+  const card = w.lossCard(valueKg ?? 0, valueIdr ?? 0);
+  const cur = w.isIdr ? valueIdr : valueKg, prev = w.isIdr ? prevIdr : prevKg;
+  const spark = (sparkKg ?? []).map((kg, i) => w.lossVal(kg, sparkIdr?.[i] ?? 0));
   return (
     <RegularKPICard
       label={label}
       info={info}
-      value={valueKg == null ? "—" : fmtNum(valueKg)}
-      unit={unit}
+      value={valueKg == null ? "—" : card.value}
+      unit={card.unit}
       targetText="Target not defined"
-      trend={relChange(valueKg, prevKg)}
+      trend={relChange(cur, prev)}
       inverse
-      priorSuffix={prevKg ? `(${fmtNum(prevKg)} ${unit})` : undefined}
+      priorSuffix={prev ? `(${w.loss(prevKg ?? 0, prevIdr ?? 0)})` : undefined}
       priorEmptyText="No prior period data"
-      sparkline={spark ?? []}
-      sparkUnit={`loss ${unit}`}
+      sparkline={spark}
+      sparkUnit={`loss ${w.lossUnit}`}
       footerRight={footerRight}
       insightId={insightId}
       noData={valueKg == null}

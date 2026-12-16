@@ -1,9 +1,10 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { withBase } from "@/lib/basePath";
 import { setKpiOneLiners } from "@/components/kpi-cards/KpiOneLiner";
+import { YieldUnitContext } from "@/components/yield/useYield";
 import { yieldFacts, type InsightTab, type YieldInsight } from "@/lib/yield/yieldInsight";
 import type { YieldDownstreamBundle, YieldUpstreamBundle } from "@/lib/queries/yield";
 
@@ -13,7 +14,9 @@ import type { YieldDownstreamBundle, YieldUpstreamBundle } from "@/lib/queries/y
 // shows, so the panels never stay empty.
 
 export function useYieldAI(tab: InsightTab, up: YieldUpstreamBundle | null, dn: YieldDownstreamBundle | null) {
-  const facts = useMemo(() => yieldFacts(tab, up, dn), [tab, up, dn]);
+  // Weight version for Tonnes / Kg, Rupiah version for IDR (amounts = loss value, rates = value rates)
+  const basis = useContext(YieldUnitContext) === "idr" ? "idr" : "weight";
+  const facts = useMemo(() => yieldFacts(tab, up, dn, basis), [tab, up, dn, basis]);
   const key = facts ? JSON.stringify(facts.lines) : "";
   const [nonce, setNonce] = useState(0);
   // reqKey = facts + refresh nonce of the answer held; loading while it differs from the current request

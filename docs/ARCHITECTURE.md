@@ -113,7 +113,7 @@ scripts/                            # run with npx tsx <path>
 | `/api/yield/downstream` | GET | Required | 1h | Yield page Downstream tab + Overview: everything per packing type (DIRECT / REFILL) — reasons, bulk sisa, pcs, checks, trend per `grain`, spark, buckets, sources, plants (`getYieldDownstream`) + prior-period totals. `orderType`, `source`, `mrp`, `line`, `packingType` |
 | `/api/yield/orders` | GET | Required | 1h (CSV uncached) | Yield page order list: 50 orders per `page`, search `q`, `sort` / `dir`, cross-filter `pdim / pval / pstart / pend` (`getYieldOrders`); `format=csv` = every matching order (max 50,000, uncached: above the 2 MB cache entry limit). `stage=upstream|downstream` |
 | `/api/yield/options` | GET | Required | 1h | Yield filter card values: order types, consumption sources, MRP controllers, lines (`up:` / `dn:` prefixed), packing types |
-| `/api/yield/breakdown` | GET | Required | 1h | Yield Loss Pareto (`kind=pareto`, `stage`, `group`, optional `flow`) and Loss by product (`kind=product`, downstream); header filters + Yield filter card (`dimsKey`) |
+| `/api/yield/breakdown` | GET | Required | 1h | Yield Loss Pareto (`kind=pareto`, `stage`, `group`, optional `flow`, `measure=kg|idr` = rank by loss weight or loss value) and Loss by product (`kind=product`, downstream); header filters + Yield filter card (`dimsKey`) |
 | `/api/yield/insight` | POST | Required | 1h | Yield page AI Summary + AI Risks of a tab: body = `tab` + facts lines computed in code (+ refresh `nonce`); AI text only if every number is a fact, else `null` |
 | `/api/dashboard/summary` | GET | Required | 5h | AI executive summary text |
 | `/api/chat` | POST | Required | — | Streaming AI chat with tool use |

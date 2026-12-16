@@ -23,7 +23,7 @@ async function run(
   );
 }
 
-const cached = unstable_cache(run, ["yield-orders-v4"], { revalidate: 3600, tags: ["kpi"] });
+const cached = unstable_cache(run, ["yield-orders-v5"], { revalidate: 3600, tags: ["kpi"] });
 
 const csvCell = (v: unknown) => {
   const s = v == null ? "" : String(v);
@@ -38,13 +38,13 @@ function toCsv(stage: YieldStage, rows: YieldOrderRow[]) {
     stage === "upstream" ? "PO" : "PO FG", "Material number", "Material", "Batch", ...(stage === "downstream" ? ["Packing type", "MRP controller"] : []),
     "Line", "Plant", "Order type", "Finish", "Consumption source", "Consumption (kg)",
     stage === "upstream" ? "Delivered (kg)" : "Delivered (pcs)", ...(stage === "downstream" ? ["Reject (pcs)", "Overfill (g/pc)"] : []),
-    ...reasons.map((r) => `${r.label} (kg)`), "Loss (kg)", "Loss rate (%)", "Flags",
+    ...reasons.map((r) => `${r.label} (kg)`), "Loss (kg)", "Loss value (IDR)", "Loss rate (%)", "Flags",
   ];
   const lines = rows.map((r) => [
     r.po, r.matNo, r.matName, r.batch, ...(stage === "downstream" ? [r.flow, r.brand] : []),
     r.line, r.plant, r.orderType, r.finish, r.source, r.inKg.toFixed(3),
     stage === "upstream" ? r.deliveredKg.toFixed(3) : r.deliveredPcs, ...(stage === "downstream" ? [r.rejectPcs, r.overfillGPerPc?.toFixed(2) ?? ""] : []),
-    ...reasons.map((x) => (r.reasons[x.key] ?? 0).toFixed(3)), r.lossKg.toFixed(3), r.ratePct?.toFixed(2) ?? "", r.flags.join("; "),
+    ...reasons.map((x) => (r.reasons[x.key] ?? 0).toFixed(3)), r.lossKg.toFixed(3), Math.round(r.lossIdr ?? 0), r.ratePct?.toFixed(2) ?? "", r.flags.join("; "),
   ].map(csvCell).join(","));
   return [head.map(csvCell).join(","), ...lines].join("\n");
 }

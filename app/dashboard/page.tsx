@@ -122,6 +122,8 @@ export default function DashboardPage() {
   // Output card FG / Bulk toggle — also switches the Metric Trend chart when it shows Output
   const [outputMode,    setOutputMode]    = useState<"fg" | "bulk">("fg");
   const [prodView,      setProdView]      = useState<ProdView>("e2e");
+  // Yield Loss card + Metric Trend "Yield · Bulk loss": one t / IDR choice
+  const [yieldUnit,     setYieldUnit]     = useState<"t" | "idr">("t");
   const [fetchError,    setFetchError]    = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(() => {
     const defaults: Filters = {
@@ -487,7 +489,7 @@ export default function DashboardPage() {
                 {/* Yield Loss — Bulk loss (ClickHouse detail_*_bulk_loss, same as /yield) / Pack loss (not connected yet) */}
                 <KpiHighlightTarget id="yield">
                   <YieldKPICard
-                    compact
+                    compact unit={yieldUnit} onUnit={setYieldUnit}
                     filters={{ plant: filters.plant, startDate: filters.startDate, endDate: filters.endDate, period: filters.period }}
                   />
                 </KpiHighlightTarget>
@@ -520,7 +522,7 @@ export default function DashboardPage() {
             ) : (
               <>
                 <div ref={trendRef} className="h-full min-h-0 min-w-0">
-                  <TrendChart filters={filters} kpiType={kpiType} onKpiChange={setKpiType} outputMode={outputMode} productivityMode={prodView} fillHeight />
+                  <TrendChart filters={filters} kpiType={kpiType} onKpiChange={setKpiType} outputMode={outputMode} productivityMode={prodView} yieldUnit={yieldUnit} onYieldUnit={setYieldUnit} fillHeight />
                 </div>
                 <AIRisksPanel
                   kpi={kpi}

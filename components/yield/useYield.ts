@@ -2,6 +2,7 @@
 
 import { withBase } from "@/lib/basePath";
 import { createContext, useContext, useEffect, useState } from "react";
+import { fmtIdr, fmtIdrFull, fmtKg, idrScale, rateOf } from "@/lib/yield/yieldFormat";
 import { setPickParams, setYieldDimParams, stageDims, type YieldDims, type YieldGrain, type YieldPick, type YieldStage } from "@/lib/yield/yieldFilters";
 import type { YieldDownstreamBundle, YieldOrderRow, YieldPareto, YieldProductTable, YieldTotals, YieldUpstreamBundle } from "@/lib/queries/yield";
 
@@ -19,17 +20,50 @@ export interface YieldOptions {
 }
 export interface OrdersQuery { page: number; q: string; sort: string; dir: "asc" | "desc" }
 
-// ── Unit (Tonnes / Kg) for every weight on the page ──────────────────────────
-export type YieldUnit = "t" | "kg";
+// ── Unit (Tonnes / Kg / IDR) for every weight and loss on the page ────────────
+// IDR (since 2026-12-17) switches every LOSS amount to its value in Rupiah (loss qty × bulk price per gram) and every
+// loss RATE to Σ loss value ÷ Σ consumption value (consumption qty × the order's bulk price per gram) — the rate weighted
+// by bulk price. Volume cards (consumption, delivered, bulk sisa) stay in tonnes.
+export type YieldUnit = "t" | "kg" | "idr";
+/** What a loss rate is computed from — weight (kg) and value (IDR) */
+export interface RateParts { lossKg: number; inKg: number; lossIdr?: number; inIdr?: number }
 export const YieldUnitContext = createContext<YieldUnit>("t");
-/** Weight formatter for the current unit: tonnes with 1 decimal, or whole kg. */
+export const IDR_HINT = "Everything in Rupiah:\n• Loss = loss qty × bulk price per gram (datamart *_value_in_idr)\n• Consumption, delivered, ready for packing, bulk sisa = qty × the order's bulk price per gram\n• Loss rates = Σ loss value ÷ Σ consumption value, so expensive bulk weighs more\n• Order counts stay counts; per-order rates are the same in both units";
+/** Weight + loss formatters for the current unit. Weights: tonnes (1 decimal) or whole kg — tonnes in IDR mode.
+ *  Loss: the weight, or its Rupiah value in IDR mode. */
 export function useWeight() {
-  const unit = useContext(YieldUnitContext);
+  const mode = useContext(YieldUnitContext);
+  const unit: "t" | "kg" = mode === "kg" ? "kg" : "t";
+  const isIdr = mode === "idr";
+  const fmtW = (kg: number, d = 1) => unit === "t"
+    ? `${(kg / 1000).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })} t`
+    : `${Math.round(kg).toLocaleString("en-US")} kg`;
   return {
+    /** Weight unit: "t" or "kg" ("t" in IDR mode — weights have no value) */
     unit,
-    fmt: (kg: number, d = 1) => unit === "t"
-      ? `${(kg / 1000).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })} t`
-      : `${Math.round(kg).toLocaleString("en-US")} kg`,
+    mode,
+    isIdr,
+    /** Loss formatted in the current mode: weight, or Rupiah in IDR mode */
+    loss: (kg: number, idr: number | undefined, d = 1) => (isIdr ? fmtIdr(idr ?? 0) : fmtW(kg, d)),
+    /** Loss for a card: number + unit next to it ("91.85" + "Rp bn") */
+    lossCard: (kg: number, idr: number | undefined, d = 1) => {
+      if (!isIdr) return { value: unit === "t" ? (kg / 1000).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : Math.round(kg).toLocaleString("en-US"), unit };
+      const s = idrScale(idr ?? 0);
+      return { value: ((idr ?? 0) / s.div).toLocaleString("en-US", { minimumFractionDigits: s.d, maximumFractionDigits: s.d }), unit: `Rp${s.suffix ? " " + s.suffix : ""}` };
+    },
+    /** Loss as a chart value: t, kg or Rupiah */
+    lossVal: (kg: number, idr: number | undefined) => (isIdr ? (idr ?? 0) : unit === "t" ? kg / 1000 : kg),
+    /** Unit label of a loss axis / column ("t", "kg", "Rp") */
+    lossUnit: isIdr ? "Rp" : unit,
+    /** Loss rate in the current mode: Σ loss ÷ Σ consumption by weight, or by value in IDR mode */
+    rate: (x: RateParts | null | undefined) => (!x ? null : isIdr ? rateOf(x.lossIdr ?? 0, x.inIdr ?? 0) : rateOf(x.lossKg, x.inKg)),
+    /** Full number for tooltips in the current mode: "12,345 kg" or "Rp 12,345,678" (never abbreviated) */
+    full: (kg: number, idr: number | null | undefined) => (isIdr ? fmtIdrFull(idr ?? 0) : fmtKg(kg)),
+    /** The number of the current mode: weight (kg) or value (IDR) — card trends, shares */
+    m: (kg: number | null | undefined, idr: number | null | undefined) => (isIdr ? idr : kg),
+    /** Consumption in the current mode: weight, or its value in IDR mode (rate footers) */
+    inAmt: (x: RateParts) => (isIdr ? fmtIdr(x.inIdr ?? 0) : fmtW(x.inKg)),
+    fmt: fmtW,
     /** Number only, in the current unit (card value; the unit goes next to it) */
     num: (kg: number, d = 1) => unit === "t"
       ? (kg / 1000).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })
@@ -92,20 +126,21 @@ export function useYieldOrders(stage: YieldStage, f: YieldPageFilters, dims: Yie
 }
 
 /** Loss Pareto of a stage (group + optional packing type) — /api/yield/breakdown kind=pareto. */
-export function useYieldPareto(stage: YieldStage, f: YieldPageFilters, dims: YieldDims, group: string, flow = "", enabled = true) {
+export function useYieldPareto(stage: YieldStage, f: YieldPageFilters, dims: YieldDims, group: string, flow = "", measure: "kg" | "idr" = "kg", enabled = true) {
   const p = params(f, dims, stage);
-  p.set("kind", "pareto"); p.set("stage", stage); p.set("group", group);
+  p.set("kind", "pareto"); p.set("stage", stage); p.set("group", group); p.set("measure", measure);
   if (flow) p.set("flow", flow);
   return useJson<YieldPareto>(enabled ? withBase(`/api/yield/breakdown?${p}`) : null);
 }
 
 /** Loss by product (downstream, DIRECT / REFILL / total) — /api/yield/breakdown kind=product. */
-export function useYieldProducts(f: YieldPageFilters, dims: YieldDims, group: string, enabled = true) {
+export function useYieldProducts(f: YieldPageFilters, dims: YieldDims, group: string, measure: "kg" | "idr" = "kg", enabled = true) {
   const p = params(f, dims, "downstream");
-  p.set("kind", "product"); p.set("group", group);
+  p.set("kind", "product"); p.set("group", group); p.set("measure", measure);
   return useJson<YieldProductTable>(enabled ? withBase(`/api/yield/breakdown?${p}`) : null);
 }
 
-export function useYieldOptions(enabled = true) {
-  return useJson<YieldOptions>(enabled ? withBase("/api/yield/options") : null);
+/** Filter card values — cascading: only values under the header filters and the other selected Yield filters */
+export function useYieldOptions(f: YieldPageFilters, dims: YieldDims, enabled = true) {
+  return useJson<YieldOptions>(enabled ? withBase(`/api/yield/options?${params(f, dims)}`) : null);
 }

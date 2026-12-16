@@ -11,7 +11,7 @@ import {
   FALLBACK_COLOR, LOSS_REASONS, NAVY, RATE_BUCKETS, orderTypeLabel, pickOpacity, plantLabel, reasonOf,
   type YieldPick, type YieldStage,
 } from "@/lib/yield/yieldFilters";
-import { fmtInt, fmtKg, fmtPct, rateOf, share } from "@/lib/yield/yieldFormat";
+import { fmtIdrFull, fmtInt, fmtKg, fmtPct, share } from "@/lib/yield/yieldFormat";
 import type { YieldBucketRow, YieldGroupRow, YieldOrderRow } from "@/lib/queries/yield";
 import { useWeight, type OrdersData, type OrdersQuery } from "@/components/yield/useYield";
 
@@ -22,12 +22,17 @@ type OnPick = (p: YieldPick) => void;
 
 // ── Where the bulk goes ───────────────────────────────────────────────────────
 
-export interface FlowSegment { key: string; label: string; kg: number; color: string; light?: boolean; note?: string }
+/** idr = loss value of the segment (only the loss segment has one) */
+export interface FlowSegment { key: string; label: string; kg: number; color: string; light?: boolean; note?: string; idr?: number }
 export interface FlowSection {
   id: string; stage: YieldStage; band: string; inKg: number; lossKg: number;
+  /** Loss value (IDR) of the stage / packing type; inIdr = consumption value (consumption × bulk price per gram) */
+  lossIdr?: number; inIdr?: number;
   /** Consumption split, e.g. ready for packing · samples · loss */
   segments: FlowSegment[];
   reasons: Record<string, number>;
+  /** Loss value per reason (IDR) */
+  reasonsIdr?: Record<string, number>;
 }
 
 /** One block per stage / packing type: consumption = 100% split, then the loss split by loss tree (hover = definition). */
@@ -40,11 +45,20 @@ export function WhereBulkGoesCard({ title, hint, sections, loading, pick, onPick
       {sections.length === 0 ? (loading ? <Skeleton height={160} /> : <EmptyNote height={120} />) : (
         <div className="flex flex-col">
           {sections.map((s, si) => {
-            const loss = share(s.lossKg, s.inKg);
-            const reasons = LOSS_REASONS[s.stage].map((r) => ({ ...r, kg: s.reasons[r.key] ?? 0 })).filter((r) => r.kg > 0)
-              .sort((a, b) => b.kg - a.kg);
-            const main = { key: "main", ...Object.fromEntries(s.segments.map((g) => [g.key, share(g.kg, s.inKg)])) } as { key: string } & Record<string, number | string>;
-            const tree = { key: "tree", ...Object.fromEntries(reasons.map((r) => [r.key, share(r.kg, s.lossKg)])) } as { key: string } & Record<string, number | string>;
+            // IDR mode: % of consumption VALUE (loss value ÷ consumption value)
+            const loss = w.isIdr ? share(s.lossIdr ?? 0, s.inIdr ?? 0) : share(s.lossKg, s.inKg);
+            const ofIn = (kg: number, idr: number) => (w.isIdr ? share(idr, s.inIdr ?? 0) : share(kg, s.inKg));
+            // Main bar in IDR mode: the loss segment takes its value share; the other segments (no value of their own)
+            // split the rest by weight
+            const restKg = s.segments.filter((g) => g.idr == null).reduce((a, g) => a + g.kg, 0);
+            const segShare = (g: FlowSegment) => (!w.isIdr ? share(g.kg, s.inKg)
+              : g.idr != null ? share(g.idr, s.inIdr ?? 0) : (restKg > 0 ? (g.kg / restKg) * (100 - loss) : 0));
+            // Loss tree: in IDR mode the parts are sized and ranked by loss value (share of loss value)
+            const reasons = LOSS_REASONS[s.stage].map((r) => ({ ...r, kg: s.reasons[r.key] ?? 0, idr: s.reasonsIdr?.[r.key] ?? 0 }))
+              .map((r) => ({ ...r, m: w.isIdr ? r.idr : r.kg })).filter((r) => r.kg > 0).sort((a, b) => b.m - a.m);
+            const lossM = w.isIdr ? (s.lossIdr ?? 0) : s.lossKg;
+            const main = { key: "main", ...Object.fromEntries(s.segments.map((g) => [g.key, segShare(g)])) } as { key: string } & Record<string, number | string>;
+            const tree = { key: "tree", ...Object.fromEntries(reasons.map((r) => [r.key, share(r.m, lossM)])) } as { key: string } & Record<string, number | string>;
             return (
               // Each stage / packing type is its own block: a text heading (not a bar, so it is not read as data) and a divider
               <section key={s.id} aria-label={s.band} className={`flex flex-col gap-1.5 ${si > 0 ? "mt-4 pt-4 border-t border-[#EBEBEB]" : ""}`}>
@@ -56,11 +70,13 @@ export function WhereBulkGoesCard({ title, hint, sections, loading, pick, onPick
                 <YieldBar
                   data={[main]} keys={s.segments.map((g) => g.key)} height={36} maxValue={100} padding={0.05}
                   hideCategoryAxis hideValueAxis margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
-                  depKey={`${s.id}|${s.inKg}|${s.lossKg}`} dimmed={loading}
+                  depKey={`${s.id}|${s.inKg}|${s.lossKg}|${w.mode}`} dimmed={loading}
                   colorOf={(id) => s.segments.find((g) => g.key === id)?.color ?? "#98a2b3"}
                   inLabel={(_, __, id) => {
                     const g = s.segments.find((x) => x.key === id);
-                    return g ? { text: `${g.label} ${w.fmt(g.kg)} · ${share(g.kg, s.inKg).toFixed(2)}%`, light: g.light } : null;
+                    if (!g) return null;
+                    const amount = g.idr != null ? w.loss(g.kg, g.idr) : w.isIdr ? "" : w.fmt(g.kg);
+                    return { text: `${g.label}${amount ? " " + amount : ""} · ${segShare(g).toFixed(2)}%`, light: g.light };
                   }}
                   tooltip={(_, __, id) => {
                     const g = s.segments.find((x) => x.key === id);
@@ -69,7 +85,8 @@ export function WhereBulkGoesCard({ title, hint, sections, loading, pick, onPick
                       subtitle: g?.note,
                       rows: [
                         { label: "Weight", color: g?.color, value: fmtKg(g?.kg ?? 0) },
-                        { label: "Share of consumption", value: `${share(g?.kg ?? 0, s.inKg).toFixed(2)}%` },
+                        ...(g?.idr != null ? [{ label: "Value", value: fmtIdrFull(g.idr) }] : []),
+                        { label: w.isIdr ? "Share of consumption value" : "Share of consumption", value: `${g ? segShare(g).toFixed(2) : "0.00"}%` },
                       ],
                     };
                   }}
@@ -77,25 +94,26 @@ export function WhereBulkGoesCard({ title, hint, sections, loading, pick, onPick
                 {s.lossKg > 0 && (
                   <>
                     <p className="text-[11px] text-[#475467] mt-1">
-                      Loss <b className="tabular-nums">{w.fmt(s.lossKg)} · {loss.toFixed(2)}%</b> of consumption, split by loss tree
+                      Loss <b className="tabular-nums">{w.loss(s.lossKg, s.lossIdr)} · {loss.toFixed(2)}%</b> of consumption{w.isIdr ? " value" : ""}, split by loss tree{w.isIdr ? " (by value)" : ""}
                     </p>
                     <YieldBar
                       data={[tree]} keys={reasons.map((r) => r.key)} height={26} maxValue={100} padding={0.05}
                       hideCategoryAxis hideValueAxis margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
-                      depKey={`${s.id}|tree|${reasons.map((r) => r.kg.toFixed(0)).join(",")}`} dimmed={loading}
+                      depKey={`${s.id}|tree|${w.mode}|${reasons.map((r) => r.m.toFixed(0)).join(",")}`} dimmed={loading}
                       colorOf={(id) => reasonOf(s.stage, id)?.color ?? "#98a2b3"}
                       opacityOf={(_, id) => pickOpacity(pick ?? null, "reason", id)}
                       onClick={onPick ? (_, __, id) => onPick({ dim: "reason", value: id, label: reasonOf(s.stage, id)?.label ?? id }) : undefined}
                       inLabel={(_, d, id) => (Number(d[id]) >= 8 ? { text: `${reasonOf(s.stage, id)?.label} ${Number(d[id]).toFixed(1)}%`, light: id === "overfill" } : null)}
                       tooltip={(_, __, id) => {
-                        const r = reasonOf(s.stage, id), kg = s.reasons[id] ?? 0;
+                        const r = reasonOf(s.stage, id), kg = s.reasons[id] ?? 0, idr = s.reasonsIdr?.[id] ?? 0;
                         return {
                           title: r?.label ?? id,
                           subtitle: r?.desc,
                           rows: [
                             { label: "Loss", color: r?.color, value: fmtKg(kg) },
-                            { label: "Share of consumption", value: `${share(kg, s.inKg).toFixed(2)}%` },
-                            { label: "Share of stage loss", value: `${share(kg, s.lossKg).toFixed(1)}%`, sub: r?.formula },
+                            { label: "Value", value: fmtIdrFull(idr) },
+                            { label: w.isIdr ? "Share of consumption value" : "Share of consumption", value: `${ofIn(kg, idr).toFixed(2)}%` },
+                            { label: w.isIdr ? "Share of stage loss value" : "Share of stage loss", value: `${share(w.isIdr ? idr : kg, w.isIdr ? (s.lossIdr ?? 0) : s.lossKg).toFixed(1)}%`, sub: r?.formula },
                           ],
                           footer: onPick ? { label: "Click", value: "list these orders" } : undefined,
                         };
@@ -105,8 +123,8 @@ export function WhereBulkGoesCard({ title, hint, sections, loading, pick, onPick
                       {reasons.map((r) => (
                         <span key={r.key} className="flex items-center gap-1.5 tabular-nums">
                           <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: r.color }} />
-                          {r.label} <b>{share(r.kg, s.inKg).toFixed(2)}%</b>
-                          <span className="text-[#98a2b3]">({w.fmt(r.kg)} · {share(r.kg, s.lossKg).toFixed(1)}% of loss)</span>
+                          {r.label} <b>{ofIn(r.kg, r.idr).toFixed(2)}%</b>
+                          <span className="text-[#98a2b3]">({w.loss(r.kg, r.idr)} · {share(r.m, lossM).toFixed(1)}% of loss{w.isIdr ? " value" : ""})</span>
                         </span>
                       ))}
                     </div>
@@ -124,7 +142,7 @@ export function WhereBulkGoesCard({ title, hint, sections, loading, pick, onPick
 
 // ── Loss rate by plant ────────────────────────────────────────────────────────
 
-export interface PlantSeries { id: string; label: string; color: string; rows: YieldGroupRow[]; total: { inKg: number; lossKg: number } }
+export interface PlantSeries { id: string; label: string; color: string; rows: YieldGroupRow[]; total: { inKg: number; lossKg: number; lossIdr?: number; inIdr?: number } }
 
 export function PlantRateCard({ series, loading, pick, onPick }: {
   series: PlantSeries[]; loading: boolean; pick?: YieldPick | null; onPick?: OnPick;
@@ -142,7 +160,8 @@ export function PlantRateCard({ series, loading, pick, onPick }: {
   };
   // "All plants" only adds something when there is more than one plant to sum
   const keys = plants.length > 1 ? [...plants, ALL] : plants;
-  const rateAt = (id: string, p: string) => { const r = rowOf(id, p); return r ? rateOf(r.lossKg, r.inKg) : null; };
+  const w = useWeight();
+  const rateAt = (id: string, p: string) => { const r = rowOf(id, p); return r ? w.rate(r) : null; };
   const maxRate = Math.max(1e-9, ...keys.flatMap((p) => series.map((s) => rateAt(s.id, p) ?? 0)));
   const cols = `100px repeat(${series.length}, minmax(0, 1fr))`;
   const canPick = (p: string) => !!onPick && p !== ALL && p !== NOT_SET;
@@ -193,8 +212,8 @@ export function PlantRateCard({ series, loading, pick, onPick }: {
             rows={series.map((s) => {
               const r = rowOf(s.id, tip.p);
               return {
-                label: s.label, color: s.color, value: r ? fmtPct(rateOf(r.lossKg, r.inKg)) : "No orders",
-                sub: r ? `${fmtKg(r.lossKg)} of ${fmtKg(r.inKg)}${r.orders ? ` · ${fmtInt(r.orders)} orders` : ""}` : undefined,
+                label: s.label, color: s.color, value: r ? fmtPct(w.rate(r)) : "No orders",
+                sub: r ? `${w.full(r.lossKg, r.lossIdr)} of ${w.full(r.inKg, r.inIdr)}${r.orders ? ` · ${fmtInt(r.orders)} orders` : ""}` : undefined,
               };
             })}
             footer={canPick(tip.p) ? { label: "Click", value: "list this plant's orders" } : undefined}
@@ -213,6 +232,7 @@ const SOURCE_COLOR = (s: string) => (s === "SAP Consumption" ? NAVY : s === "FRO
 export function SourceMixCard({ sources, loading, pick, onPick }: {
   sources: YieldGroupRow[] | null; loading: boolean; pick: YieldPick | null; onPick: OnPick;
 }) {
+  const w = useWeight();
   const rows = [...(sources ?? [])].sort((a, b) => b.orders - a.orders);
   const total = rows.reduce((a, r) => a + r.orders, 0);
   const datum = { key: "orders", ...Object.fromEntries(rows.map((r) => [r.key, share(r.orders, total)])) } as { key: string } & Record<string, number | string>;
@@ -236,7 +256,7 @@ export function SourceMixCard({ sources, loading, pick, onPick }: {
                 subtitle: id === "Delivered" || id === "Target" ? "Fallback — consumption = delivered or target, so loss is understated" : undefined,
                 rows: [
                   { label: "Orders", color: SOURCE_COLOR(id), value: `${fmtInt(r?.orders ?? 0)} · ${share(r?.orders ?? 0, total).toFixed(1)}%` },
-                  { label: "Loss rate", value: fmtPct(rateOf(r?.lossKg ?? 0, r?.inKg ?? 0)) },
+                  { label: "Loss rate", value: fmtPct(w.rate(r ?? { lossKg: 0, inKg: 0 })) },
                 ],
                 footer: { label: "Click", value: "list these orders" },
               };
@@ -303,32 +323,37 @@ export function DistributionCard({ buckets, flows, loading, pick, onPick }: {
 
 // ── Bulk sisa status ──────────────────────────────────────────────────────────
 
-export function BulkSisaCard({ reusedKg, pendingKg, rejectedKg, loading }: { reusedKg: number; pendingKg: number; rejectedKg: number; loading: boolean }) {
+export function BulkSisaCard({ reusedKg, pendingKg, rejectedKg, reusedIdr = 0, pendingIdr = 0, rejectedIdr = 0, loading }: {
+  reusedKg: number; pendingKg: number; rejectedKg: number; reusedIdr?: number; pendingIdr?: number; rejectedIdr?: number; loading: boolean;
+}) {
   const w = useWeight();
   const total = reusedKg + pendingKg + rejectedKg;
+  const totalIdr = reusedIdr + pendingIdr + rejectedIdr;
   const parts = [
-    { key: "reused", label: "Reused", kg: reusedKg, color: NAVY },
-    { key: "rejected", label: "Rejected (loss)", kg: rejectedKg, color: "#b45309" },
-    { key: "pending", label: "Pending", kg: pendingKg, color: "#f0c58e", light: true },
+    { key: "reused", label: "Reused", kg: reusedKg, idr: reusedIdr, color: NAVY },
+    { key: "rejected", label: "Rejected (loss)", kg: rejectedKg, idr: rejectedIdr, color: "#b45309" },
+    { key: "pending", label: "Pending", kg: pendingKg, idr: pendingIdr, color: "#f0c58e", light: true },
   ];
-  const datum = { key: "sisa", ...Object.fromEntries(parts.map((p) => [p.key, share(p.kg, total)])) } as { key: string } & Record<string, number | string>;
+  // IDR mode: shares of the bulk sisa value
+  const shareOf = (x: { kg: number; idr: number }) => (w.isIdr ? share(x.idr, totalIdr) : share(x.kg, total));
+  const datum = { key: "sisa", ...Object.fromEntries(parts.map((p) => [p.key, shareOf(p)])) } as { key: string } & Record<string, number | string>;
   return (
-    <YieldCard title={`Bulk sisa status · ${w.fmt(total)}`} hint="Only Rejected counts as loss" loading={loading}
+    <YieldCard title={`Bulk sisa status · ${w.loss(total, totalIdr)}`} hint="Only Rejected counts as loss" loading={loading}
       info={"Bulk left over after the FG orders:\n• Reused = used again (not loss)\n• Pending = waiting for a decision (not loss)\n• Rejected = destroyed, counted as loss\n• Reused is not split into finished / waiting QC / in production yet"}>
       {total <= 0 ? (loading ? <Skeleton height={60} /> : <EmptyNote height={70} text="No bulk sisa in the selected period" />) : (
         <>
           <YieldBar
             data={[datum]} keys={parts.map((p) => p.key)} height={36} maxValue={100} padding={0.05}
             hideCategoryAxis hideValueAxis margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
-            depKey={`${reusedKg}|${pendingKg}|${rejectedKg}`} dimmed={loading}
+            depKey={`${reusedKg}|${pendingKg}|${rejectedKg}|${w.mode}`} dimmed={loading}
             colorOf={(id) => parts.find((p) => p.key === id)?.color ?? "#98a2b3"}
             inLabel={(_, d, id) => { const p = parts.find((x) => x.key === id); return p ? { text: `${p.label} ${Number(d[id]).toFixed(1)}%`, light: p.light } : null; }}
             tooltip={(_, __, id) => ({
               title: "Bulk sisa",
-              rows: parts.map((p) => ({ label: p.label, color: p.color, strong: p.key === id, value: `${share(p.kg, total).toFixed(1)}%`, sub: fmtKg(p.kg) })),
+              rows: parts.map((p) => ({ label: p.label, color: p.color, strong: p.key === id, value: `${shareOf(p).toFixed(1)}%`, sub: `${fmtKg(p.kg)} · ${fmtIdrFull(p.idr)}` })),
             })}
           />
-          <BarLegend items={parts.map((p) => ({ label: `${p.label} ${w.fmt(p.kg)} · ${share(p.kg, total).toFixed(1)}%`, color: p.color }))} />
+          <BarLegend items={parts.map((p) => ({ label: `${p.label} ${w.loss(p.kg, p.idr)} · ${shareOf(p).toFixed(1)}%`, color: p.color }))} />
         </>
       )}
     </YieldCard>
@@ -360,6 +385,7 @@ export function orderCols(stage: YieldStage, withFlags = false): YieldCol<YieldO
         { key: "overfill", label: "Overfill (g/pc)", right: true, value: (r: YieldOrderRow) => r.overfillGPerPc ?? null, render: (r: YieldOrderRow) => (r.overfillGPerPc == null ? "—" : r.overfillGPerPc.toFixed(2)) },
       ]),
     { key: "loss", label: "Loss (kg)", right: true, value: (r) => r.lossKg, render: (r) => <span className="font-bold">{fmtInt(r.lossKg)}</span> },
+    { key: "lossidr", label: "Loss (Rp)", right: true, value: (r) => r.lossIdr, render: (r) => fmtInt(r.lossIdr ?? 0) },
     { key: "rate", label: "Rate", right: true, value: (r) => r.ratePct, render: (r) => fmtPct(r.ratePct) },
     ...(withFlags ? [{ key: "flags", label: "Why flagged", value: (r: YieldOrderRow) => r.flags.join(", "), maxWidth: 260, render: (r: YieldOrderRow) => <span title={r.flags.join(", ")}>{r.flags.join(" · ") || "—"}</span> }] : []),
   ];

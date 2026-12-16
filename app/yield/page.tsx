@@ -113,7 +113,7 @@ export default function YieldPage() {
   const orders = useYieldOrders(stage, filters, dims, pick, listQuery, bulk && tab !== "overview");
   const drawerPick: YieldPick | null = drawer ? { dim: "check", value: drawer.def.key, label: drawer.def.label } : null;
   const drawerOrders = useYieldOrders(drawer?.stage ?? "upstream", filters, dims, drawerPick, drawerQuery, !!drawer);
-  const options = useYieldOptions(authed);
+  const options = useYieldOptions(filters, dims, authed);
 
   if (status === "loading") {
     return (

@@ -7,7 +7,7 @@ import { ToggleSelect } from "@/components/ui/ToggleSelect";
 import { Fade } from "@/components/ui/Fade";
 import { YieldCard, EmptyNote, Skeleton } from "@/components/yield/YieldParts";
 import { GRAIN_CHOICES, bucketEnd, periodLabel, pickOpacity, type YieldGrain, type YieldPick } from "@/lib/yield/yieldFilters";
-import { fmtKg, fmtPct, rateOf } from "@/lib/yield/yieldFormat";
+import { fmtIdr, fmtKg, fmtPct, idrScale } from "@/lib/yield/yieldFormat";
 import { useWeight } from "@/components/yield/useYield";
 import type { YieldPoint } from "@/lib/queries/yield";
 
@@ -38,25 +38,31 @@ export function YieldTrendChart({ series, grain, onGrain, loading, toggle, pick,
     const row: Row = { key: d };
     for (const s of series) {
       const p = at.get(s.id)?.get(d);
-      row[s.id] = w.val(p?.lossKg ?? 0);
+      row[s.id] = w.lossVal(p?.lossKg ?? 0, p?.lossIdr ?? 0);
     }
     return row;
   });
-  const rateAt = (id: string, d: string) => { const p = at.get(id)?.get(d); return p ? rateOf(p.lossKg, p.inKg) : null; };
+  // Line = loss rate by weight, or by value in IDR mode (Σ loss value ÷ Σ consumption value)
+  const rateAt = (id: string, d: string) => { const p = at.get(id)?.get(d); return p ? w.rate(p) : null; };
   const maxRate = Math.max(0.5, ...series.flatMap((s) => dates.map((d) => rateAt(s.id, d) ?? 0)));
   const rateTop = niceCeil(maxRate * 1.15);
   const totalAt = (r: Row) => series.reduce((a, s) => a + Number(r[s.id] ?? 0), 0);
   const maxBar = Math.max(1e-9, ...data.map(totalAt));
   const valueTop = maxBar * 1.15;
+  // IDR: one scale (K / M / bn) for the whole chart — axis, column labels and legend use it
+  const idr = idrScale(maxBar);
+  const scaleIdr = (v: number) => v / idr.div;
   // Left axis: enough decimals that the 4 ticks never repeat (e.g. 0.4k / 0.8k / 1.2k, not 0k / 1k / 1k)
   const axisFmt = (v: number) => {
+    if (w.isIdr) return scaleIdr(v).toLocaleString("en-US", { maximumFractionDigits: scaleIdr(valueTop) >= 40 ? 0 : scaleIdr(valueTop) >= 4 ? 1 : 2 });
     if (w.unit === "kg" && valueTop >= 10_000) return `${(v / 1000).toLocaleString("en-US", { maximumFractionDigits: valueTop >= 40_000 ? 0 : 1 })}k`;
     const d = valueTop >= 40 ? 0 : valueTop >= 4 ? 1 : 2;
     return `${v.toLocaleString("en-US", { maximumFractionDigits: d })}${w.unit === "t" ? " t" : ""}`;
   };
   // Value labels: loss on each column, rate above each point — only while the columns are wide enough to read them
-  const labelDec = w.unit === "kg" || maxBar >= 1000 ? 0 : maxBar >= 1 ? 1 : 2; // one decimal count for the whole chart
-  const labelNum = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: labelDec, maximumFractionDigits: labelDec });
+  const labelDec = w.isIdr ? (scaleIdr(maxBar) >= 100 ? 0 : 1) : w.unit === "kg" || maxBar >= 1000 ? 0 : maxBar >= 1 ? 1 : 2; // one decimal count for the whole chart
+  const labelNum = (v: number) => (w.isIdr ? scaleIdr(v) : v).toLocaleString("en-US", { minimumFractionDigits: labelDec, maximumFractionDigits: labelDec });
+  const lossUnitLabel = w.isIdr ? `Rp${idr.suffix ? " " + idr.suffix : ""}` : w.unit;
 
   // Thin the period labels so they never overlap (~44px per label)
   const plotRef = useRef<HTMLDivElement>(null);
@@ -126,7 +132,7 @@ export function YieldTrendChart({ series, grain, onGrain, loading, toggle, pick,
   const content = (
     <>
       {empty ? (loading ? <Skeleton height={bare ? 160 : height} /> : <EmptyNote height={bare ? 160 : height} />) : (
-        <Fade depKey={`${grain}|${series.map((s) => s.id).join(",")}|${dates.length}|${dates[0]}|${w.unit}`} className={bare ? "flex-1 min-h-0 flex flex-col" : undefined}>
+        <Fade depKey={`${grain}|${series.map((s) => s.id).join(",")}|${dates.length}|${dates[0]}|${w.mode}`} className={bare ? "flex-1 min-h-0 flex flex-col" : undefined}>
           <div ref={plotRef} style={{ ...plotStyle, opacity: loading ? 0.45 : 1, transition: "opacity 0.18s ease" }} className={onPick ? "[&_svg_rect]:cursor-pointer" : undefined}>
             <ResponsiveBar<Row>
               data={data}
@@ -172,8 +178,8 @@ export function YieldTrendChart({ series, grain, onGrain, loading, toggle, pick,
                       const p = at.get(s.id)?.get(d);
                       return {
                         label: s.label, color: s.lineColor,
-                        value: p ? fmtPct(rateOf(p.lossKg, p.inKg)) : "No orders",
-                        sub: p ? `${fmtKg(p.lossKg)} loss of ${fmtKg(p.inKg)}` : undefined,
+                        value: p ? fmtPct(w.rate(p)) : "No orders",
+                        sub: p ? `${w.full(p.lossKg, p.lossIdr)} loss of ${w.full(p.inKg, p.inIdr)} · ${w.isIdr ? fmtKg(p.lossKg) : fmtIdr(p.lossIdr ?? 0)}` : undefined,
                       };
                     })}
                     footer={onPick ? { label: "Click", value: "list this period's orders" } : undefined}
@@ -191,7 +197,7 @@ export function YieldTrendChart({ series, grain, onGrain, loading, toggle, pick,
       {!empty && (
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-0.5 mt-1.5 text-[10.5px] text-slate-500" style={{ fontFamily: "Lato, sans-serif" }}>
           {series.map((s) => (
-            <span key={`${s.id}-bar`} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: s.barColor }} />{s.label} loss ({w.unit})</span>
+            <span key={`${s.id}-bar`} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: s.barColor }} />{s.label} loss ({lossUnitLabel})</span>
           ))}
           {series.map((s) => (
             <span key={`${s.id}-line`} className="flex items-center gap-1.5"><span className="w-3 h-[3px] rounded" style={{ background: s.lineColor }} />{s.label} loss rate</span>
@@ -206,7 +212,7 @@ export function YieldTrendChart({ series, grain, onGrain, loading, toggle, pick,
     <YieldCard
       title="Bulk loss trend"
       loading={loading}
-      info={"• Columns = bulk loss per period\n• Line = loss rate of the period (right axis): Σ loss ÷ Σ consumption\n• All (upstream + downstream) = total loss ÷ upstream consumption, end to end\n• Click a column to list that period's orders"}
+      info={"• Columns = bulk loss per period\n• Line = loss rate of the period (right axis): Σ loss ÷ Σ consumption\n• All (upstream + downstream) = total loss ÷ upstream consumption, end to end\n• IDR unit: columns = loss value; line = loss value ÷ consumption value\n• Click a column to list that period's orders"}
       actions={(
         <div className="flex items-center gap-2">
           {toggle}

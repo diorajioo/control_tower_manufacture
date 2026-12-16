@@ -20,7 +20,7 @@ async function run(plant: string, startDate: string, endDate: string, period: st
   return { ...cur, prev };
 }
 
-const cached = unstable_cache(run, ["yield-downstream-v4"], { revalidate: 3600, tags: ["kpi"] });
+const cached = unstable_cache(run, ["yield-downstream-v7"], { revalidate: 3600, tags: ["kpi"] });
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);

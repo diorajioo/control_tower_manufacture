@@ -4,6 +4,12 @@ Derived from git log and conversation history. Most recent changes first.
 
 ---
 
+## 2026-12-17
+
+### Added
+- Yield filter options cascade: every field lists only the values that exist under the header filters (period, plant) and the other selected Yield filters of the same stage (e.g. plant J1 → only J1 lines, Brand WARDAH → only WARDAH categories / products); a field never filters itself. `/api/yield/options` takes the filters (`yield-options-v5`).
+- Yield loss value in IDR: queries read the new `*_VALUE_IN_IDR` columns of `DETAIL_UPSTREAM_BULK_LOSS` / `DETAIL_DOWNSTREAM_BULK_LOSS` (total + per loss reason; YTD ≈ Rp 29.5 bn upstream, Rp 62.4 bn downstream). Yield page Unit toggle Tonnes / Kg / **IDR** — every loss amount in Rupiah (cards and prior period, sparklines, Where the bulk goes with the loss tree by value, trend columns, Loss Pareto and Loss by product ranked by value, order list + CSV column Loss (Rp)); in IDR mode every loss rate = Σ loss value ÷ Σ consumption value (consumption × the order's bulk price per gram) — cards, prior period, sparklines, trend line, plants, Pareto, Loss by product, loss tree; volume cards stay in tonnes. AI Summary, AI Risks and the card one-liners come in two versions — weight (Tonnes / Kg) and IDR (amounts = loss value, rates = value rates) — each with its own facts, number guard and cache entry. IDR also applies to every weight on the Yield page (consumption, delivered, ready for packing, samples, FG delivered, refill not consumed, bulk sisa = qty × bulk price per gram; avg overfill in Rp / pc; checks as share of loss value). Overview Strategic Yield Loss card and Tactical Yield section have a t / IDR toggle (card + Metric Trend share one state). Cache keys `yield-*-v7`. Overview: Yield Loss card footer "Rp … lost", Metric Trend Yield · Bulk loss t / IDR switch. Cache keys `yield-orders-v5`, `yield-breakdown-v3`.
+
 ## 2026-12-14
 
 ### Changed

@@ -41,6 +41,9 @@ interface TrendChartProps {
   outputMode?: "fg" | "bulk";
   /** Productivity card E2E / Mixing / Filpac toggle: which productivity the "Productivity" metric shows */
   productivityMode?: "e2e" | "mixing" | "filpac";
+  /** Yield · Bulk loss unit (t / IDR) — shared with the Yield Loss card when the page passes it */
+  yieldUnit?: "t" | "idr";
+  onYieldUnit?: (u: "t" | "idr") => void;
 }
 
 // Tooltip numbers: thousand separators, never abbreviated — counts (pcs, kg) whole, the rest 2 decimals
@@ -61,7 +64,7 @@ const KPI_TAB_LABELS: Record<string, string> = {
   output:   "chart_tab_output",
 };
 
-export function TrendChart({ filters, kpiType, onKpiChange, chartHeight = 195, fillHeight = false, hideSelector = false, hoveredPlant = null, onPlantHover, outputMode = "fg", productivityMode = "e2e" }: TrendChartProps) {
+export function TrendChart({ filters, kpiType, onKpiChange, chartHeight = 195, fillHeight = false, hideSelector = false, hoveredPlant = null, onPlantHover, outputMode = "fg", productivityMode = "e2e", yieldUnit: yieldUnitProp, onYieldUnit }: TrendChartProps) {
   const [data,    setData]    = useState<Record<string, unknown>[]>([]);
   const [plants,  setPlants]  = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -70,6 +73,9 @@ export function TrendChart({ filters, kpiType, onKpiChange, chartHeight = 195, f
   const [yieldGrain, setYieldGrain] = useState<YieldGrain>("week");
   const [yieldLoading, setYieldLoading] = useState(false);
   const isYield = kpiType === "bulkloss";
+  // Yield · Bulk loss columns: tonnes or loss value in Rupiah (IDR); the rate line stays % of weight
+  const [localYieldUnit, setLocalYieldUnit] = useState<"t" | "idr">("t");
+  const yieldUnit = yieldUnitProp ?? localYieldUnit, setYieldUnit = onYieldUnit ?? setLocalYieldUnit;
   const [pointStats, setPointStats] = useState<PointStats | null>(null);
   // Lead Time sub-mode: "pct" = Laney P′ (% PO > target), "avg" = XmR on average days
   const [ltMode, setLtMode] = useState<"pct" | "avg">("pct");
@@ -309,9 +315,19 @@ export function TrendChart({ filters, kpiType, onKpiChange, chartHeight = 195, f
           {isYield
             ? <ToggleSelect options={GRAIN_CHOICES} value={yieldGrain} onChange={setYieldGrain} ariaLabel="Trend granularity" align="right" />
             : <ToggleSelect options={GRAIN_OPTIONS} value={grain} onChange={setGrain} ariaLabel="Trend granularity" align="right" />}
-          <span className="text-[11px] bg-[#EEF4FB] text-[#16305C] px-2.5 py-0.5 rounded-full font-semibold tracking-tight whitespace-nowrap">
-            {isYield ? "t · loss %" : unitLabel}
-          </span>
+          {isYield ? (
+            <SegmentedToggle<"t" | "idr">
+              ariaLabel="Loss unit" value={yieldUnit} onChange={setYieldUnit}
+              options={[
+                { key: "t", label: "t", hint: "Loss columns in tonnes; the line is the loss rate (% of weight)" },
+                { key: "idr", label: "IDR", hint: "Loss columns as loss value in Rupiah (loss qty × bulk price per gram); the line stays % of weight" },
+              ]}
+            />
+          ) : (
+            <span className="text-[11px] bg-[#EEF4FB] text-[#16305C] px-2.5 py-0.5 rounded-full font-semibold tracking-tight whitespace-nowrap">
+              {unitLabel}
+            </span>
+          )}
         </div>
       </div>
 
@@ -321,7 +337,7 @@ export function TrendChart({ filters, kpiType, onKpiChange, chartHeight = 195, f
         {displayedKpiType === "bulkloss" ? (
           <YieldMetricTrend
             filters={{ plant: filters.plant, startDate: filters.startDate, endDate: filters.endDate, period: filters.period ?? "" }}
-            grain={yieldGrain} onLoading={setYieldLoading}
+            grain={yieldGrain} onLoading={setYieldLoading} unit={yieldUnit}
           />
         ) : isEmpty ? (
           <div className="h-full flex items-center justify-center text-[11px] text-gray-300">No data available</div>

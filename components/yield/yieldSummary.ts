@@ -21,8 +21,8 @@ export type StageView = "all" | YieldStage;
 export function sumByDate(rows: YieldPoint[]): YieldPoint[] {
   const m = new Map<string, YieldPoint>();
   for (const r of rows) {
-    const p = m.get(r.date) ?? { date: r.date, inKg: 0, lossKg: 0 };
-    p.inKg += r.inKg; p.lossKg += r.lossKg;
+    const p = m.get(r.date) ?? { date: r.date, inKg: 0, lossKg: 0, lossIdr: 0, inIdr: 0 };
+    p.inKg += r.inKg; p.lossKg += r.lossKg; p.lossIdr += r.lossIdr ?? 0; p.inIdr += r.inIdr ?? 0;
     m.set(r.date, p);
   }
   return [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
@@ -32,8 +32,8 @@ export function sumByDate(rows: YieldPoint[]): YieldPoint[] {
 export function mergePlants(rows: YieldGroupRow[]): YieldGroupRow[] {
   const m = new Map<string, YieldGroupRow>();
   for (const r of rows) {
-    const p = m.get(r.key) ?? { key: r.key, orders: 0, inKg: 0, lossKg: 0 };
-    p.orders += r.orders; p.inKg += r.inKg; p.lossKg += r.lossKg;
+    const p = m.get(r.key) ?? { key: r.key, orders: 0, inKg: 0, lossKg: 0, lossIdr: 0, inIdr: 0 };
+    p.orders += r.orders; p.inKg += r.inKg; p.lossKg += r.lossKg; p.lossIdr += r.lossIdr ?? 0; p.inIdr += r.inIdr ?? 0;
     m.set(r.key, p);
   }
   return [...m.values()];
@@ -41,7 +41,7 @@ export function mergePlants(rows: YieldGroupRow[]): YieldGroupRow[] {
 
 /** Per period: loss of both stages, consumption of upstream only (the end-to-end rule above). */
 export function endToEndPoints(up: YieldPoint[], dn: YieldPoint[]): YieldPoint[] {
-  return sumByDate([...up, ...dn.map((p) => ({ ...p, inKg: 0 }))]);
+  return sumByDate([...up, ...dn.map((p) => ({ ...p, inKg: 0, inIdr: 0 }))]);
 }
 
 /** Bulk loss trend series: All = one Total column + one line (end-to-end rate); a stage = that stage only. */
@@ -54,17 +54,19 @@ export function stageTrendSeries(up: UpstreamData | null, dn: DownstreamData | n
 /** Loss rate by plant: one bar per stage. */
 export function stagePlantSeries(up: UpstreamData | null, dn: DownstreamData | null): PlantSeries[] {
   return [
-    { id: "up", label: "Upstream", color: STAGE_COLORS.upstream, rows: up?.plants ?? [], total: { inKg: up?.totals.inKg ?? 0, lossKg: up?.totals.lossKg ?? 0 } },
-    { id: "dn", label: "Downstream", color: STAGE_COLORS.downstream, rows: dn?.plants ? mergePlants(dn.plants) : [], total: { inKg: dn?.totals.inKg ?? 0, lossKg: dn?.totals.lossKg ?? 0 } },
+    { id: "up", label: "Upstream", color: STAGE_COLORS.upstream, rows: up?.plants ?? [], total: { inKg: up?.totals.inKg ?? 0, lossKg: up?.totals.lossKg ?? 0, lossIdr: up?.totals.lossIdr ?? 0, inIdr: up?.totals.inIdr ?? 0 } },
+    { id: "dn", label: "Downstream", color: STAGE_COLORS.downstream, rows: dn?.plants ? mergePlants(dn.plants) : [], total: { inKg: dn?.totals.inKg ?? 0, lossKg: dn?.totals.lossKg ?? 0, lossIdr: dn?.totals.lossIdr ?? 0, inIdr: dn?.totals.inIdr ?? 0 } },
   ];
 }
 
 export interface CombinedBulkLoss {
-  /** Loss of both stages; inKg = upstream consumption (the divisor) */
-  lossKg: number; inKg: number; ratePct: number | null;
-  prevLossKg: number; prevInKg: number; prevRatePct: number | null;
-  /** Last 10 weeks, both stages added week by week */
-  spark: { rates: number[]; lossKg: number[] };
+  /** Loss of both stages; inKg = upstream consumption (the divisor); lossIdr = loss value of both stages */
+  lossKg: number; inKg: number; ratePct: number | null; lossIdr: number;
+  /** Upstream consumption value (IDR) — the divisor of the end-to-end IDR rate */
+  inIdr: number;
+  prevLossKg: number; prevInKg: number; prevRatePct: number | null; prevLossIdr: number; prevInIdr: number;
+  /** Last 10 weeks, both stages added week by week (inKg / inIdr = upstream consumption) */
+  spark: { rates: number[]; lossKg: number[]; lossIdr: number[]; inKg: number[]; inIdr: number[] };
 }
 
 /** Both stages: total loss, end-to-end rate (total loss ÷ upstream consumption), prior period and the weekly sparkline. */
@@ -72,19 +74,23 @@ export function combineStages(up: UpstreamData | null, dn: DownstreamData | null
   if (!up || !dn) return null;
   const lossKg = up.totals.lossKg + dn.totals.lossKg, inKg = up.totals.inKg;
   const prevLossKg = up.prev.lossKg + dn.prev.lossKg, prevInKg = up.prev.inKg;
-  const weeks = new Map<string, { inKg: number; lossKg: number }>();
+  const weeks = new Map<string, { inKg: number; lossKg: number; lossIdr: number; inIdr: number }>();
   for (const [s, countsIn] of [[up.spark, true], [dn.spark, false]] as const) {
     (s.weeks ?? []).forEach((wk, i) => {
-      const p = weeks.get(wk) ?? { inKg: 0, lossKg: 0 };
-      if (countsIn) p.inKg += s.inKg?.[i] ?? 0;
+      const p = weeks.get(wk) ?? { inKg: 0, lossKg: 0, lossIdr: 0, inIdr: 0 };
+      if (countsIn) { p.inKg += s.inKg?.[i] ?? 0; p.inIdr += s.inIdr?.[i] ?? 0; }
       p.lossKg += s.lossKg[i] ?? 0;
+      p.lossIdr += s.lossIdr?.[i] ?? 0;
       weeks.set(wk, p);
     });
   }
   const pts = [...weeks.entries()].sort(([a], [b]) => a.localeCompare(b)).slice(-10).map(([, p]) => p);
   return {
-    lossKg, inKg, ratePct: rateOf(lossKg, inKg),
-    prevLossKg, prevInKg, prevRatePct: rateOf(prevLossKg, prevInKg),
-    spark: { rates: pts.map((p) => Number((rateOf(p.lossKg, p.inKg) ?? 0).toFixed(2))), lossKg: pts.map((p) => p.lossKg) },
+    lossKg, inKg, ratePct: rateOf(lossKg, inKg), lossIdr: (up.totals.lossIdr ?? 0) + (dn.totals.lossIdr ?? 0), inIdr: up.totals.inIdr ?? 0,
+    prevLossKg, prevInKg, prevRatePct: rateOf(prevLossKg, prevInKg), prevLossIdr: (up.prev.lossIdr ?? 0) + (dn.prev.lossIdr ?? 0), prevInIdr: up.prev.inIdr ?? 0,
+    spark: {
+      rates: pts.map((p) => Number((rateOf(p.lossKg, p.inKg) ?? 0).toFixed(2))),
+      lossKg: pts.map((p) => p.lossKg), lossIdr: pts.map((p) => p.lossIdr), inKg: pts.map((p) => p.inKg), inIdr: pts.map((p) => p.inIdr),
+    },
   };
 }

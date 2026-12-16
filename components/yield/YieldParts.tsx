@@ -5,7 +5,7 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { SelectField } from "@/components/ui/FilterField";
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { DN_PRODUCT_DIMS, SKU_GROUP_HINT, YIELD_DIM_KEYS, orderTypeLabel, unprefix, type CheckDef, type YieldDims, type YieldPick } from "@/lib/yield/yieldFilters";
-import type { YieldOptions, YieldUnit } from "@/components/yield/useYield";
+import { IDR_HINT, type YieldOptions, type YieldUnit } from "@/components/yield/useYield";
 
 // Building blocks of the Yield page (app/yield): card shell, empty note, pick chip, filter card, check cards, pack loss.
 
@@ -144,7 +144,8 @@ export function YieldFilterCard({ dims, onChange, options, loading, tab, unit, o
       <div className="flex-1" />
       <div>
         <span className="block mb-0.5 text-[9.5px] font-bold uppercase tracking-[0.08em] text-slate-500">Unit</span>
-        <SegmentedToggle<YieldUnit> ariaLabel="Weight unit" value={unit} onChange={onUnit} options={[{ key: "t", label: "Tonnes" }, { key: "kg", label: "Kg" }]} />
+        <SegmentedToggle<YieldUnit> ariaLabel="Unit" value={unit} onChange={onUnit}
+          options={[{ key: "t", label: "Tonnes" }, { key: "kg", label: "Kg" }, { key: "idr", label: "IDR", hint: IDR_HINT }]} />
       </div>
     </div>
   );
