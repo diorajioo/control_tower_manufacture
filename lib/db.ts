@@ -42,3 +42,8 @@ export async function executeQuery<T = Record<string, unknown>>(sql: string, bin
   }
   return executeSnowflake<T>(sql, binds);
 }
+
+/** Always hits Snowflake regardless of DATA_SOURCE — for tables not yet ETL'd to ClickHouse. */
+export async function executeSnowflakeQuery<T = Record<string, unknown>>(sql: string, binds: unknown[] = []): Promise<T[]> {
+  return executeSnowflake<T>(sql, binds);
+}

@@ -190,7 +190,7 @@ async function runKPIQueries(
   const e2e            = val(e2eRes,               { avgE2EProd: 0 });
   const upstream       = val(upstreamRes,          { avgUpstreamProd: 0 });
   const downstream     = val(downstreamRes,        { avgDownstreamProd: 0 });
-  const oeeByPlant     = val(oeeRes,               [] as { PLANT: string; OEE: number }[]);
+  const oeeByPlant     = val(oeeRes,               [] as { PLANT: string; OEE: number; AVAILABILITY: number; QUALITY: number; PERFORMANCE: number }[]);
   const ltByPos        = val(ltByPosRes,           { nett: [] as { POSITION: string; AVG_HOURS: number }[], gross: [] as { POSITION: string; AVG_HOURS: number }[] });
   const oeeWeekly      = val(oeeWeeklyRes,         [] as { WEEK: string; OEE: number }[]);
   const e2eWeekly      = val(e2eWeeklyRes,         [] as { WEEK: string; AVG_PROD: number }[]);
@@ -200,7 +200,7 @@ async function runKPIQueries(
   const prevYield      = val(prevYieldRes,         { bulkLossPct: 0, packLossPct: 0, bulkLossKg: 0 });
   const prevRft        = val(prevRftRes,           { rftPct: 0 });
   const prevE2E        = val(prevE2ERes,           { avgE2EProd: 0 });
-  const prevOee        = val(prevOeeRes,           [] as { PLANT: string; OEE: number }[]);
+  const prevOee        = val(prevOeeRes,           [] as { PLANT: string; OEE: number; AVAILABILITY: number; QUALITY: number; PERFORMANCE: number }[]);
   const etlTimestamp     = val(etlTimestampRes,      null as string | null);
   const leadTimeWeekly   = val(leadTimeWeeklyRes,    [] as { WEEK: string; AVG_DAYS: number }[]);
   const outputWeekly     = val(outputWeeklyRes,      [] as { WEEK: string; TOTAL_FG: number }[]);
@@ -224,13 +224,17 @@ async function runKPIQueries(
     pct:      groupProcessTotal > 0 ? Number(((Number(r.AVG_DAYS) || 0) / groupProcessTotal * 100).toFixed(1)) : 0,
   }));
 
-  const avg = (arr: { OEE: number; QUALITY?: number; PERFORMANCE?: number }[], key: "OEE" | "QUALITY" | "PERFORMANCE") =>
+  const avg = (arr: { OEE: number; AVAILABILITY?: number; QUALITY?: number; PERFORMANCE?: number }[], key: "OEE" | "AVAILABILITY" | "QUALITY" | "PERFORMANCE") =>
     arr.length > 0 ? arr.reduce((s, r) => s + (r[key] ?? 0), 0) / arr.length : 0;
 
-  const avgOEE         = avg(oeeByPlant, "OEE");
-  const avgQuality     = avg(oeeByPlant, "QUALITY");
-  const avgPerformance = avg(oeeByPlant, "PERFORMANCE");
-  const prevAvgOEE     = avg(prevOee,    "OEE");
+  const avgOEE          = avg(oeeByPlant, "OEE");
+  const avgAvailability = avg(oeeByPlant, "AVAILABILITY");
+  const avgQuality      = avg(oeeByPlant, "QUALITY");
+  const avgPerformance  = avg(oeeByPlant, "PERFORMANCE");
+  const prevAvgOEE          = avg(prevOee, "OEE");
+  const prevAvgAvailability = avg(prevOee, "AVAILABILITY");
+  const prevAvgQuality      = avg(prevOee, "QUALITY");
+  const prevAvgPerformance  = avg(prevOee, "PERFORMANCE");
 
   return {
     leadTime: {
@@ -300,12 +304,17 @@ async function runKPIQueries(
       byForm:    outputDetail.byForm,
     },
     oee: {
-      value:       Number(avgOEE.toFixed(1)),
-      quality:     Number(avgQuality.toFixed(1)),
-      performance: Number(avgPerformance.toFixed(1)),
-      byPlant:     oeeByPlant,
-      trend:       delta(avgOEE, prevAvgOEE),
-      sparkline:   oeeWeekly.map((r) => Number(r.OEE.toFixed(1))),
+      value:            Number(avgOEE.toFixed(1)),
+      availability:     Number(avgAvailability.toFixed(1)),
+      quality:          Number(avgQuality.toFixed(1)),
+      performance:      Number(avgPerformance.toFixed(1)),
+      prevValue:        Number(prevAvgOEE.toFixed(1)),
+      prevAvailability: Number(prevAvgAvailability.toFixed(1)),
+      prevQuality:      Number(prevAvgQuality.toFixed(1)),
+      prevPerformance:  Number(prevAvgPerformance.toFixed(1)),
+      byPlant:          oeeByPlant,
+      trend:            delta(avgOEE, prevAvgOEE),
+      sparkline:        oeeWeekly.map((r) => Number(r.OEE.toFixed(1))),
     },
     productivity: {
       e2e:          e2e.avgE2EProd,

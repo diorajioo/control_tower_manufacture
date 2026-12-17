@@ -1,7 +1,17 @@
 // Right First Time, Yield (pack + bulk loss) and OEE.
-import { executeQuery } from "@/lib/db";
+import { executeQuery, executeSnowflakeQuery } from "@/lib/db";
 import { bulkRows } from "./outputRows";
 import { LT_TABLE, periodDateWhere, plantBinds, plantWhere, type QueryFilters } from "./shared";
+
+// ── OEE plant-filter helper ────────────────────────────────────────────────────
+// DETAIL_OEE_15_MINUTES uses FACTORY_ID (JTK1/JTK2/JTK4); our filter uses J1/J2/J4.
+const PLANT_TO_FACTORY: Record<string, string> = { J1: "JTK1", J2: "JTK2", J4: "JTK4" };
+const FACTORY_TO_PLANT = `CASE FACTORY_ID WHEN 'JTK1' THEN 'J1' WHEN 'JTK2' THEN 'J2' WHEN 'JTK4' THEN 'J4' ELSE FACTORY_ID END`;
+function oeeFactoryWhere(plant?: string): { sql: string; binds: unknown[] } {
+  if (!plant || plant === "All Plant") return { sql: "", binds: [] };
+  const fid = PLANT_TO_FACTORY[plant];
+  return fid ? { sql: "AND FACTORY_ID = ?", binds: [fid] } : { sql: "", binds: [] };
+}
 
 // Right First Time → CT_MANUF_LEADTIME: non-ADJUST activities / total activities
 // Matches Tableau: SUM(IF ACTIVITY <> "ADJUST" THEN 1 ELSE 0 END) / COUNT(ACTIVITY)
@@ -62,25 +72,25 @@ export async function getYieldKPI(filters: QueryFilters) {
   };
 }
 
-// OEE → CT_MANUF_KEMAS: Quality × Performance per plant + component breakdown
+// OEE → DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES (Snowflake-only, real Availability).
+// Source = IoT/AUK system with pre-computed OEE, Availability, Performance, Quality per 15-min interval per machine.
+// OEE_SCORE_VALUE > 0 filters out idle intervals (machines off / no production).
 export async function getOEEByPlant(filters: QueryFilters) {
-  const { sql: datePred, binds: dateBinds } = periodDateWhere("KEMAS_COMPLETED_AT", filters.period, filters.startDate, filters.endDate);
-  return executeQuery<{ PLANT: string; OEE: number; QUALITY: number; PERFORMANCE: number }>(`
+  const { sql: datePred, binds: dateBinds } = periodDateWhere("START_TIMESTAMP", filters.period, filters.startDate, filters.endDate);
+  const { sql: plantSql, binds: plantBindsArr } = oeeFactoryWhere(filters.plant);
+  return executeSnowflakeQuery<{ PLANT: string; OEE: number; AVAILABILITY: number; PERFORMANCE: number; QUALITY: number }>(`
     SELECT
-      PLANT,
-      AVG(CASE WHEN QTY_TOTAL > 0 THEN QTY_FG_GOOD::FLOAT / QTY_TOTAL ELSE 0 END) * 100 AS QUALITY,
-      AVG(CASE WHEN ACTIVITY_PRODUCTIVITY_STD > 0
-              THEN LEAST(PRODUCTIVITY::FLOAT / ACTIVITY_PRODUCTIVITY_STD, 1.0)
-              ELSE 0 END) * 100 AS PERFORMANCE,
-      AVG(
-        (CASE WHEN QTY_TOTAL > 0 THEN QTY_FG_GOOD::FLOAT / QTY_TOTAL ELSE 0 END) *
-        (CASE WHEN ACTIVITY_PRODUCTIVITY_STD > 0
-              THEN LEAST(PRODUCTIVITY::FLOAT / ACTIVITY_PRODUCTIVITY_STD, 1.0)
-              ELSE 0 END)
-      ) * 100 AS OEE
-    FROM MIGRATION.CONTROL_TOWER.CT_MANUF_KEMAS
+      ${FACTORY_TO_PLANT} AS PLANT,
+      AVG(AVAILABILITY_SCORE_VALUE) * 100 AS AVAILABILITY,
+      AVG(PERFORMANCE_SCORE_VALUE)  * 100 AS PERFORMANCE,
+      AVG(QUALITY_SCORE_VALUE)      * 100 AS QUALITY,
+      AVG(OEE_SCORE_VALUE)          * 100 AS OEE
+    FROM DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES
     WHERE ${datePred}
-    ${plantWhere(filters.plant)}
-    GROUP BY PLANT
-  `, [...dateBinds, ...plantBinds(filters.plant)]);
+      AND OEE_SCORE_VALUE > 0
+      AND FACTORY_ID IS NOT NULL
+      ${plantSql}
+    GROUP BY FACTORY_ID
+    ORDER BY PLANT
+  `, [...dateBinds, ...plantBindsArr]);
 }

@@ -7,13 +7,13 @@
         "rule": "design-system-color",
         "value": "#667085",
         "createdAt": "2026-10-19T09:52:25.136Z",
-        "reason": "Slate-500 equivalent, intentional muted chart text and axis legends"
+        "reason": "Standard KPI status tone — shared across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
       },
       {
         "rule": "design-system-color",
         "value": "#d92d20",
         "createdAt": "2026-10-19T09:52:25.359Z",
-        "reason": "Semantic error/above-target red, intentional"
+        "reason": "Standard KPI status tone — shared across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
       },
       {
         "rule": "design-system-color",
@@ -56,6 +56,102 @@
         "value": "#bfdbfe",
         "createdAt": "2026-10-28T02:56:47.760Z",
         "reason": "Intentional blue-200 border on profile card, complements Paragon Blue brand"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#d0d5dd",
+        "createdAt": "2026-12-16T07:58:34.054Z",
+        "reason": "Standard no-data/disabled state color used across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#067647",
+        "createdAt": "2026-12-16T08:01:32.260Z",
+        "reason": "Standard KPI status tone — shared across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#f0fdf6",
+        "createdAt": "2026-12-16T08:01:32.572Z",
+        "reason": "Standard KPI status tone — shared across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#bbf0d2",
+        "createdAt": "2026-12-16T08:01:32.978Z",
+        "reason": "Standard KPI status tone — shared across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#b45309",
+        "createdAt": "2026-12-16T08:01:33.315Z",
+        "reason": "Standard KPI status tone — shared across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#fffaeb",
+        "createdAt": "2026-12-16T08:01:33.666Z",
+        "reason": "Standard KPI status tone — shared across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#f0d58a",
+        "createdAt": "2026-12-16T08:01:34.058Z",
+        "reason": "Standard KPI status tone — shared across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#fef4f3",
+        "createdAt": "2026-12-16T08:01:34.823Z",
+        "reason": "Standard KPI status tone — shared across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#fbd5d1",
+        "createdAt": "2026-12-16T08:01:35.210Z",
+        "reason": "Standard KPI status tone — shared across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#f8f9fb",
+        "createdAt": "2026-12-16T08:01:35.955Z",
+        "reason": "Standard KPI status tone — shared across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#e4e7ec",
+        "createdAt": "2026-12-16T08:01:36.260Z",
+        "reason": "Standard KPI status tone — shared across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#16a34a",
+        "createdAt": "2026-12-16T08:01:36.572Z",
+        "reason": "Standard KPI status tone — shared across all KPI cards (RegularKPICard, OutputKPICard, etc.)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#e2e8f0",
+        "createdAt": "2026-12-16T08:01:51.040Z",
+        "reason": "Standard no-data bar track color (slate-200 equivalent), used across KPI cards"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#f59e0b",
+        "createdAt": "2026-12-16T08:12:32.861Z",
+        "reason": "OEE Performance component identity color (golden amber)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#17b26a",
+        "createdAt": "2026-12-17T02:57:01.528Z",
+        "reason": "Quality identity color — same as OEEKPICard COMPONENT_COLOR q; established component palette"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#a0a6b1",
+        "createdAt": "2026-12-17T02:58:48.741Z",
+        "reason": "Standard Nivo axis tick color — matches LINE_THEME in StandardLine.tsx, used in every chart theme block"
       }
     ]
   }

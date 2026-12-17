@@ -115,7 +115,7 @@ export function TacticalView(props: TacticalViewProps) {
             <YieldSection tacticalFilters={props.tacticalFilters} />
           </section>
           <section ref={setRef("oee")}>
-            <OEESection />
+            <OEESection kpi={kpi} loading={loading} tacticalFilters={props.tacticalFilters} />
           </section>
           <section ref={setRef("energy")}>
             <div className="flex flex-col gap-4">

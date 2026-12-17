@@ -1,5 +1,5 @@
 // Weekly / monthly series: sparklines, Overview trends and Metric Trend per plant (getTrendKPIByPlant).
-import { executeQuery } from "@/lib/db";
+import { executeQuery, executeSnowflakeQuery } from "@/lib/db";
 import { prodDate } from "@/lib/kpi/productionDay";
 import { LEAD_TIME_START_SQL, LEAD_TIME_TARGET_DAYS, NDC_RECEIVED_AT_SQL } from "@/lib/lead-time/leadTimeDefinition";
 import type { OutputSel } from "@/lib/output/outputSel";
@@ -7,24 +7,30 @@ import { bulkRows, fgRows } from "./outputRows";
 import { E2E_ROW_SQL, E2E_VALID_SQL } from "./productivity";
 import { LT_TABLE, ltBinds, ltWhere, outputPlantWhere, periodDateWhere, plantBinds, plantWhere, type QueryFilters, type TrendGrain, truncUnit } from "./shared";
 
-// OEE weekly series → used for sparklines in dashboard cards
+// OEE plant-filter helper (mirrors quality.ts — duplicated to avoid a cross-file dep on a private fn)
+const _PLANT_TO_FACTORY: Record<string, string> = { J1: "JTK1", J2: "JTK2", J4: "JTK4" };
+function _oeeFactoryWhere(plant?: string): { sql: string; binds: unknown[] } {
+  if (!plant || plant === "All Plant") return { sql: "", binds: [] };
+  const fid = _PLANT_TO_FACTORY[plant];
+  return fid ? { sql: "AND FACTORY_ID = ?", binds: [fid] } : { sql: "", binds: [] };
+}
+
+// OEE weekly series → sparklines in dashboard cards. Snowflake-only (DETAIL_OEE_15_MINUTES).
 export async function getOEEWeekly(filters: QueryFilters) {
-  const { sql: datePred, binds: dateBinds } = periodDateWhere("KEMAS_COMPLETED_AT", filters.period, filters.startDate, filters.endDate);
-  return executeQuery<{ WEEK: string; OEE: number }>(`
+  const { sql: datePred, binds: dateBinds } = periodDateWhere("START_TIMESTAMP", filters.period, filters.startDate, filters.endDate);
+  const { sql: plantSql, binds: plantBindsArr } = _oeeFactoryWhere(filters.plant);
+  return executeSnowflakeQuery<{ WEEK: string; OEE: number }>(`
     SELECT
-      DATE_TRUNC('week', ${prodDate("KEMAS_COMPLETED_AT")}) AS WEEK,
-      AVG(
-        (CASE WHEN QTY_TOTAL > 0 THEN QTY_FG_GOOD::FLOAT / QTY_TOTAL ELSE 0 END) *
-        (CASE WHEN ACTIVITY_PRODUCTIVITY_STD > 0
-              THEN LEAST(PRODUCTIVITY::FLOAT / ACTIVITY_PRODUCTIVITY_STD, 1.0)
-              ELSE 0 END)
-      ) * 100 AS OEE
-    FROM MIGRATION.CONTROL_TOWER.CT_MANUF_KEMAS
+      DATE_TRUNC('week', ${prodDate("START_TIMESTAMP")}::DATE) AS WEEK,
+      AVG(OEE_SCORE_VALUE) * 100 AS OEE
+    FROM DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES
     WHERE ${datePred}
-    ${plantWhere(filters.plant)}
+      AND OEE_SCORE_VALUE > 0
+      AND FACTORY_ID IS NOT NULL
+      ${plantSql}
     GROUP BY 1
     ORDER BY 1
-  `, [...dateBinds, ...plantBinds(filters.plant)]);
+  `, [...dateBinds, ...plantBindsArr]);
 }
 
 // E2E Productivity weekly series → sparkline on dashboard card. Same formula as getE2EProductivity.
@@ -264,20 +270,28 @@ export async function getTrendKPIByPlant(
       // and every Tactical FG chart. By plant = the form's plant (outputTrendByPlant).
       return outputTrendByPlant(fgRows({ plant, startDate, endDate }, filters.outputSel), "QUANTITY", unit);
 
-    case "oee":
-      return executeQuery<{ WEEK: string; PLANT: string; KPI_VALUE: number }>(`
-        SELECT DATE_TRUNC('${unit}', ${prodDate("KEMAS_COMPLETED_AT")}) AS WEEK, CASE WHEN COALESCE(PLANT, '') = '' THEN 'All plants' ELSE PLANT END AS PLANT,
-          AVG(
-            (CASE WHEN QTY_TOTAL > 0 THEN QTY_FG_GOOD::FLOAT / QTY_TOTAL ELSE 0 END) *
-            (CASE WHEN ACTIVITY_PRODUCTIVITY_STD > 0
-              THEN LEAST(PRODUCTIVITY::FLOAT / ACTIVITY_PRODUCTIVITY_STD, 1.0) ELSE 0 END)
-          ) * 100 AS KPI_VALUE
-        FROM MIGRATION.CONTROL_TOWER.CT_MANUF_KEMAS
-        WHERE ${prodDate("KEMAS_COMPLETED_AT")} BETWEEN ${dateRange}
-          ${pf}
-        GROUP BY GROUPING SETS ((WEEK, PLANT), (WEEK))
+    case "oee": {
+      // Real OEE from DETAIL_OEE_15_MINUTES (AUK IoT) — Snowflake-only
+      const { sql: oeeDatePred, binds: oeeDateBinds } = periodDateWhere("START_TIMESTAMP", undefined, startDate, endDate);
+      const oeeFactoryId = plant && plant !== "All Plant" ? _PLANT_TO_FACTORY[plant] : null;
+      const oeePlantSql  = oeeFactoryId ? "AND FACTORY_ID = ?" : "";
+      const oeePlantBinds = oeeFactoryId ? [oeeFactoryId] : [];
+      const factoryToPlant = `CASE FACTORY_ID WHEN 'JTK1' THEN 'J1' WHEN 'JTK2' THEN 'J2' WHEN 'JTK4' THEN 'J4' END`;
+      return executeSnowflakeQuery<{ WEEK: string; PLANT: string; KPI_VALUE: number }>(`
+        SELECT
+          DATE_TRUNC('${unit}', ${prodDate("START_TIMESTAMP")}::DATE) AS WEEK,
+          COALESCE(${factoryToPlant}, 'All plants') AS PLANT,
+          AVG(OEE_SCORE_VALUE) * 100 AS KPI_VALUE
+        FROM DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES
+        WHERE ${oeeDatePred}
+          AND OEE_SCORE_VALUE > 0
+          AND FACTORY_ID IS NOT NULL
+          ${oeePlantSql}
+        GROUP BY GROUPING SETS ((DATE_TRUNC('${unit}', ${prodDate("START_TIMESTAMP")}::DATE), FACTORY_ID),
+                                (DATE_TRUNC('${unit}', ${prodDate("START_TIMESTAMP")}::DATE)))
         ORDER BY WEEK
-      `, [startDate, endDate, ...plantBinds(plant)]);
+      `, [...oeeDateBinds, ...oeePlantBinds]);
+    }
 
     case "rft":
       // N + LATE (here: activities without ADJUST) feed the Laney P′ chart, same as lead time

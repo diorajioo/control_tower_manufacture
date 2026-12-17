@@ -5,7 +5,7 @@ import { getClientForModel, isAIModelUnavailable, buildChatModelPriority } from 
 import { isValidModelId } from "@/lib/ai/ai-models";
 import { routeModel } from "@/lib/ai/agent-router";
 import { buildSystemPrompt, type KPISnapshot } from "@/lib/ai/diagnostic-prompt";
-import { executeQuery } from "@/lib/db";
+import { executeQuery, executeSnowflakeQuery } from "@/lib/db";
 import { AI_KPI_TYPES, AI_TREND_TYPES } from "@/lib/ai/aiScope";
 import { stageLabel } from "@/lib/lead-time/leadTimeStages";
 import type OpenAI from "openai";
@@ -169,14 +169,24 @@ async function executeGetKpiData(args: {
         break;
       }
       case "oee": {
-        rows = await executeQuery(`
-          SELECT PLANT,
-            AVG((CASE WHEN QTY_TOTAL>0 THEN QTY_FG_GOOD::FLOAT/QTY_TOTAL ELSE 0 END)*
-              (CASE WHEN ACTIVITY_PRODUCTIVITY_STD>0 THEN LEAST(PRODUCTIVITY::FLOAT/ACTIVITY_PRODUCTIVITY_STD,1.0) ELSE 0 END))*100 AS OEE_PCT
-          FROM MIGRATION.CONTROL_TOWER.CT_MANUF_KEMAS
-          WHERE ${prodDate("KEMAS_COMPLETED_AT")} BETWEEN ? AND ? ${pf}
-          GROUP BY PLANT ORDER BY OEE_PCT DESC
-        `, withPlant);
+        // Real OEE from DETAIL_OEE_15_MINUTES (AUK IoT) — Snowflake-only
+        const OEE_FACTORY_MAP: Record<string, string> = { J1: "JTK1", J2: "JTK2", J4: "JTK4" };
+        const oeeFid = plant ? OEE_FACTORY_MAP[plant] : null;
+        rows = await executeSnowflakeQuery(`
+          SELECT
+            CASE FACTORY_ID WHEN 'JTK1' THEN 'J1' WHEN 'JTK2' THEN 'J2' WHEN 'JTK4' THEN 'J4' ELSE FACTORY_ID END AS PLANT,
+            AVG(OEE_SCORE_VALUE)          * 100 AS OEE_PCT,
+            AVG(AVAILABILITY_SCORE_VALUE) * 100 AS AVAILABILITY_PCT,
+            AVG(PERFORMANCE_SCORE_VALUE)  * 100 AS PERFORMANCE_PCT,
+            AVG(QUALITY_SCORE_VALUE)      * 100 AS QUALITY_PCT
+          FROM DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES
+          WHERE CONVERT_TIMEZONE('Asia/Jakarta', START_TIMESTAMP)::DATE BETWEEN ? AND ?
+            AND OEE_SCORE_VALUE > 0
+            AND FACTORY_ID IS NOT NULL
+            ${oeeFid ? "AND FACTORY_ID = ?" : ""}
+          GROUP BY FACTORY_ID
+          ORDER BY OEE_PCT DESC
+        `, oeeFid ? [startDate, endDate, oeeFid] : [startDate, endDate]);
         break;
       }
       case "productivity_e2e": {

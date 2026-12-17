@@ -39,7 +39,12 @@ interface KPI {
     e2e: number; e2ePrev?: number; e2eTrend?: number | null; sparkline: number[];
     stages?: Record<"mixing" | "filpac", { value: number; prev?: number; trend: number | null; sparkline: number[] }>;
   };
-  oee: { value: number; quality: number; performance: number; trend: number | null; sparkline: number[] };
+  oee: {
+    value: number; availability: number; quality: number; performance: number;
+    prevValue: number; prevAvailability: number; prevQuality: number; prevPerformance: number;
+    byPlant: { PLANT: string; OEE: number; AVAILABILITY: number; QUALITY: number; PERFORMANCE: number }[];
+    trend: number | null; sparkline: number[];
+  };
   yield: { bulkLossPct: number; packLossPct: number; bulkLossTrend: number | null; packLossTrend: number | null };
 }
 

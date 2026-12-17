@@ -20,6 +20,7 @@ import { FloatingChat } from "@/components/chat/FloatingChat";
 import { OutputKPICard } from "@/components/output/OutputKPICard";
 import { LeadTimeKPICard } from "@/components/lead-time/LeadTimeKPICard";
 import { RegularKPICard } from "@/components/kpi-cards/RegularKPICard";
+import { OEEKPICard } from "@/components/oee/OEEKPICard";
 import { YieldKPICard } from "@/components/yield/YieldKPICard";
 import { type StageStdPoint } from "@/components/lead-time/LeadTimeStageStdChart";
 import { type PlantBreakdown, type PlantActivity } from "@/components/lead-time/LeadTimePlantTable";
@@ -71,7 +72,12 @@ interface KPIResponse {
     fgTrend: number | null; bulkTrend: number | null;
     sparkline: number[]; bulkSparkline: number[];
   };
-  oee: { value: number; quality: number; performance: number; byPlant: { PLANT: string; OEE: number }[]; trend: number | null; sparkline: number[] };
+  oee: {
+    value: number; availability: number; quality: number; performance: number;
+    prevValue: number; prevAvailability: number; prevQuality: number; prevPerformance: number;
+    byPlant: { PLANT: string; OEE: number; AVAILABILITY: number; QUALITY: number; PERFORMANCE: number }[];
+    trend: number | null; sparkline: number[];
+  };
   productivity: {
     e2e: number;
     e2ePrev?: number;
@@ -464,27 +470,20 @@ export default function DashboardPage() {
               Array.from({ length: 3 }).map((_, i) => <SkeletonCard key={i} />)
             ) : (
               <>
-                {/* OEE — no data yet (CT_MANUF_KEMAS not connected) */}
-                <KpiHighlightTarget id="oee">
-                  <RegularKPICard
-                    compact
-                    noData
-                    label="OEE"
-                    icon={<Gauge size={13} color="#8b5cf6" strokeWidth={1.75} />}
-                    toggle={
-                      <SegmentedToggle
-                        ariaLabel="OEE view"
-                        options={[{ key: "oee", label: "OEE" }, { key: "sku", label: "OEE SKU", locked: true }]}
-                        value="oee"
-                        onChange={() => {}}
-                      />
-                    }
-                    value="—"
-                    unit="%"
-                    info="Overall equipment effectiveness. No data yet: CT_MANUF_KEMAS not connected."
-                    targetText="Target ≥ 65%"
-                  />
-                </KpiHighlightTarget>
+                {/* OEE — DETAIL_OEE_15_MINUTES (AUK IoT, real Availability) */}
+                <OEEKPICard
+                  oee={kpi?.oee}
+                  toggle={
+                    <SegmentedToggle
+                      ariaLabel="OEE view"
+                      options={[{ key: "oee", label: "OEE" }, { key: "sku", label: "OEE SKU", locked: true }]}
+                      value="oee"
+                      onChange={() => {}}
+                    />
+                  }
+                  onSparkClick={() => setKpiType("oee")}
+                  insightId="oee"
+                />
 
                 {/* Yield Loss — Bulk loss (ClickHouse detail_*_bulk_loss, same as /yield) / Pack loss (not connected yet) */}
                 <KpiHighlightTarget id="yield">
