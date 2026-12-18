@@ -4,14 +4,17 @@ import { getServerSession } from "next-auth";
 import { unstable_cache } from "next/cache";
 import { authOptions } from "@/lib/auth/auth";
 import { getOutputFilterOptions } from "@/lib/queries";
+import { activityLabel } from "@/lib/lead-time/leadTimeStages";
 
-// Distinct dim values for the Output page filter card: brand · line · su_group (FG only) · variant · form.
+// Distinct dim values for the Output page filter card: PO · activity + line category (FG only, via the PO's lead time rows) ·
+// line · SKU group (FG only) · SKU · variant · brand · form.
 // Filtered by header filters (plant, period, startDate, endDate) and metric (fg / bulk).
 async function run(plant: string, startDate: string, endDate: string, period: string, metric: "fg" | "bulk") {
-  return getOutputFilterOptions({ plant, startDate, endDate, period: period || undefined }, metric);
+  const o = await getOutputFilterOptions({ plant, startDate, endDate, period: period || undefined }, metric);
+  return { ...o, activity: o.activity.map((a) => ({ value: a.value, label: activityLabel(a.value) })) };
 }
 
-const cached = unstable_cache(run, ["output-options-v1"], { revalidate: 3600, tags: ["kpi"] });
+const cached = unstable_cache(run, ["output-options-v2"], { revalidate: 3600, tags: ["kpi"] });
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);

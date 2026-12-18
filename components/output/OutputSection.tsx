@@ -11,6 +11,7 @@ import { TacticalOutputTrendChart } from "@/components/output/OutputTrendChart";
 import { TopLineByOutputTable } from "@/components/output/TopLineByOutputTable";
 import { useOutputStats } from "@/components/output/useOutputStats";
 import { SectionHeading, SkeletonCard } from "@/components/tactical/TacticalCards";
+import { Spinner, refetchStyle } from "@/components/ui/Loading";
 import { type TacticalFilters, type TacticalViewProps } from "@/components/tactical/types";
 
 export function OutputSection({ kpi, loading, tacticalFilters }: Pick<TacticalViewProps, "kpi" | "loading"> & { tacticalFilters: TacticalFilters }) {
@@ -33,6 +34,11 @@ export function OutputSection({ kpi, loading, tacticalFilters }: Pick<TacticalVi
   // Plant = the plant of the row's form (lib/queries/ → OUTPUT_PLANT_SQL); no separate form donut (user 2026-11-02).
   const cards = useOutputStats(tacticalFilters, metric, pick, []);
   const plantStats = useOutputStats(tacticalFilters, metric, pick, "plant");
+  // Refetch (toggle, pick, filters): old cards stay at 45%. Labels / units follow the metric of the data on screen,
+  // so FG pcs never show under a Bulk label while Bulk loads.
+  const statsLoading = cards.loading || plantStats.loading;
+  const [shownMetric, setShownMetric] = useState(metric);
+  useEffect(() => { if (!statsLoading) setShownMetric(metric); }, [statsLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const plantSegs = useMemo(() => (plantStats.data?.byPlant ?? [])
     .filter((d) => d.qty > 0)
@@ -44,6 +50,7 @@ export function OutputSection({ kpi, loading, tacticalFilters }: Pick<TacticalVi
         title={t("card_output")}
         right={
           <>
+            {statsLoading && !loading && <Spinner />}
             <SegmentedToggle<"fg" | "bulk">
               ariaLabel="Output metric"
               options={[{ key: "fg", label: "FG" }, { key: "bulk", label: "Bulk" }]}
@@ -72,25 +79,25 @@ export function OutputSection({ kpi, loading, tacticalFilters }: Pick<TacticalVi
         }
       />
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 gap-3" style={refetchStyle(!loading && statsLoading && !!cards.data)}>
         {loading || (cards.loading && !cards.data) ? (
           Array.from({ length: 3 }).map((_, i) => <SkeletonCard key={i} />)
         ) : (
           <>
             <OutputFGCard
-              metric={metric}
+              metric={shownMetric}
               qty={cards.data?.total ?? 0}
               trend={cards.data?.trend ?? null}
               theoretical={cards.data?.theoretical}
               noData={!cards.data}
             />
             <OutputCountCard
-              metric={metric}
+              metric={shownMetric}
               skuCount={cards.data?.skuCount}
               poCount={cards.data?.poCount}
               noData={!cards.data}
             />
-            <OutputPieCard title={t("output_pie_plant")} pickLabel={t("output_pick_plant")} segments={plantSegs} noData={!plantStats.data} unit={metric === "bulk" ? "kg" : "pcs"} pickDim="plant" pick={pick} onPick={onPick} />
+            <OutputPieCard title={t("output_pie_plant")} pickLabel={t("output_pick_plant")} segments={plantSegs} noData={!plantStats.data} loading={plantStats.loading} unit={shownMetric === "bulk" ? "kg" : "pcs"} pickDim="plant" pick={pick} onPick={onPick} />
           </>
         )}
       </div>

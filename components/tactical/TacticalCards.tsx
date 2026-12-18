@@ -348,7 +348,7 @@ export function DonutCard({
       </span>
       {loading ? (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div style={{ width: 120, height: 120, borderRadius: "50%", background: "#f3f4f6" }} />
+          <div className="animate-pulse" style={{ width: 120, height: 120, borderRadius: "50%", background: "#f3f4f6" }} />
         </div>
       ) : total <= 0 ? (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "#98a2b3", fontSize: 11 }}>

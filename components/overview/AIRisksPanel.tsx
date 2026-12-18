@@ -3,6 +3,7 @@
 import { withBase } from "@/lib/basePath";
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
+import { Spinner, refetchStyle } from "@/components/ui/Loading";
 import { trackFeatureUsed } from "@/lib/analytics/events";
 import type { KPIAlert } from "@/lib/kpi/alerts";
 
@@ -129,6 +130,7 @@ export function AIRisksPanel({ kpi, alerts, filters, ready }: AIRisksPanelProps)
           <span className="text-[#1E4076]">AI</span>{" "}
           <span className="text-slate-400">Risks &amp; Recommendations</span>
         </span>
+        {loading && <Spinner />}
         <button
           onClick={() => { fetchRisks(true); trackFeatureUsed({ report: "dashboard_strategic", feature: "ai_risks_opened" }); }}
           disabled={loading}
@@ -147,7 +149,7 @@ export function AIRisksPanel({ kpi, alerts, filters, ready }: AIRisksPanelProps)
               {[1, 2].map((i) => <div key={i} className="h-10 bg-[#F7F8FA] rounded-md animate-pulse" />)}
             </div>
           ) : (
-            <div className="space-y-1.5">
+            <div className="space-y-1.5" style={refetchStyle(loading)}>
               {displayRisks.slice(0, 3).map((r, i) => (
                 <div
                   key={i}
@@ -175,7 +177,7 @@ export function AIRisksPanel({ kpi, alerts, filters, ready }: AIRisksPanelProps)
               {[1, 2, 3].map((i) => <div key={i} className="h-9 bg-[#F0F6FF] rounded-md animate-pulse" />)}
             </div>
           ) : (
-            <div className="space-y-1">
+            <div className="space-y-1" style={refetchStyle(loading)}>
               {displayActions.map((a, i) => (
                 <div key={i} className="bg-[#F0F6FF] border border-[#EEF4FB] rounded-md px-2.5 py-1.5">
                   <p className="text-[10px] font-bold text-[#1E4076] uppercase tracking-[0.06em] mb-0.5">

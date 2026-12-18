@@ -1,6 +1,7 @@
 "use client";
 
 import { withBase } from "@/lib/basePath";
+import { dimsKey } from "@/lib/output/outputDims";
 import { useState, useEffect, useMemo } from "react";
 import { outputParams, pickOpacity, type OutputPick } from "@/components/output/outputPick";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -34,7 +35,7 @@ export function TopLineByOutputTable({ filters, metric, pick, onPick }: {
       .then((d) => setRows(d?.lines ?? []))
       .catch(() => setRows([]))
       .finally(() => setLoading(false));
-  }, [filters.plant, filters.startDate, filters.endDate, filters.period, metric, pick]);
+  }, [filters.plant, filters.startDate, filters.endDate, filters.period, dimsKey(filters.out), metric, pick]);
 
   const lineOptions = useMemo(
     () => [...new Set(rows.map((r) => r.line))].sort().map((l) => ({ value: l, label: l })),

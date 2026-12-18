@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { refetchStyle } from "@/components/ui/Loading";
 import { RefreshCw } from "lucide-react";
 import { withBase } from "@/lib/basePath";
 import { setKpiOneLiners } from "@/components/kpi-cards/KpiOneLiner";
@@ -13,7 +14,9 @@ import type { YieldDownstreamBundle, YieldUpstreamBundle } from "@/lib/queries/y
 // /api/yield/insight turns them into text with a number guard. While it loads or when it fails, the code-written text
 // shows, so the panels never stay empty.
 
-export function useYieldAI(tab: InsightTab, up: YieldUpstreamBundle | null, dn: YieldDownstreamBundle | null) {
+export function useYieldAI(tab: InsightTab, up: YieldUpstreamBundle | null, dn: YieldDownstreamBundle | null,
+  /** The tab's data is refetching → the text on screen still describes the old filters: show it as loading */
+  dataLoading = false) {
   // Weight version for Tonnes / Kg, Rupiah version for IDR (amounts = loss value, rates = value rates)
   const basis = useContext(YieldUnitContext) === "idr" ? "idr" : "weight";
   const facts = useMemo(() => yieldFacts(tab, up, dn, basis), [tab, up, dn, basis]);
@@ -46,7 +49,7 @@ export function useYieldAI(tab: InsightTab, up: YieldUpstreamBundle | null, dn: 
   // Keep the AI text of the same facts while a refresh runs; otherwise the code-written fallback
   const ai = state.reqKey.startsWith(`${key}|`) ? state.insight : null;
   const shown = ai ?? facts?.fallback ?? null;
-  return { insight: shown, loading: !facts || state.reqKey !== reqKey, refresh: () => setNonce((n) => n + 1) };
+  return { insight: shown, loading: dataLoading || !facts || state.reqKey !== reqKey, refresh: () => setNonce((n) => n + 1) };
 }
 
 /** Numbers (with %, t, × or g per piece) in bold, like the Overview AI Summary */
@@ -62,7 +65,7 @@ export function YieldAISummary({ text, loading, onRefresh }: { text: string | nu
         <span className="shrink-0 text-[10.5px] font-bold uppercase tracking-[0.08em] text-white/70">AI Summary</span>
         <div className="flex-1 min-w-0">
           {text ? (
-            <p className="text-[13px] text-white leading-relaxed">{withBold(text)}</p>
+            <p className="text-[13px] text-white leading-relaxed" style={refetchStyle(loading)}>{withBold(text)}</p>
           ) : (
             <div className="flex gap-1.5 items-center">
               <div className="h-2 bg-white/20 rounded-full w-48 animate-pulse" />
@@ -92,7 +95,7 @@ export function YieldAIRisks({ insight, loading, onRefresh }: { insight: YieldIn
           <RefreshCw size={11} className={loading ? "animate-spin" : ""} />
         </button>
       </div>
-      <div className="grid grid-cols-2 max-[900px]:grid-cols-1" style={{ opacity: loading && insight ? 0.6 : 1, transition: "opacity 0.18s ease" }}>
+      <div className="grid grid-cols-2 max-[900px]:grid-cols-1" style={refetchStyle(loading && !!insight)}>
         <div className="px-3 py-2 border-r border-[#EBEBEB] max-[900px]:border-r-0 max-[900px]:border-b">
           <div className={label}>Top Risks</div>
           {insight ? insight.risks.map((r, i) => (

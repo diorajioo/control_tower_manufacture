@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Droplets } from "lucide-react";
 import { RegularKPICard } from "@/components/kpi-cards/RegularKPICard";
+import { SkeletonCard } from "@/components/layout/SkeletonCard";
+import { refetchStyle } from "@/components/ui/Loading";
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { BULK_LOSS_TARGET_PCT, bulkLossStatus } from "@/lib/kpi/alerts";
 import { fmtIdr, fmtPct, fmtT, rateOf } from "@/lib/yield/yieldFormat";
@@ -92,7 +94,11 @@ export function YieldKPICard({ filters, compact, unit: unitProp, onUnit }: {
   // AI one-liner (code-written cause, same rule as the Yield page): which stage carries the bulk loss
   const oneLiner = yieldFacts("overview", up.data, dn.data, idr ? "idr" : "weight")?.cards[YIELD_CARD_IDS.overview.total] || undefined;
   const failed = (up.error || dn.error) && !both;
+  const loading = up.loading || dn.loading;
+  // First load: same skeleton as the other Strategic cards, never a "No Data" card while the fetch runs
+  if (loading && !both) return <SkeletonCard />;
   return (
+    <div className="h-full" style={refetchStyle(loading)}>
     <RegularKPICard
       compact={compact} inverse label="Yield Loss" icon={icon} toggle={toggle}
       value={rate == null ? "—" : rate.toFixed(2)}
@@ -113,5 +119,6 @@ export function YieldKPICard({ filters, compact, unit: unitProp, onUnit }: {
         : undefined}
       noData={rate == null}
     />
+    </div>
   );
 }

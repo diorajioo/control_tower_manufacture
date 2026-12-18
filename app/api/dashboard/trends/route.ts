@@ -5,6 +5,7 @@ import { unstable_cache } from "next/cache";
 import { authOptions } from "@/lib/auth/auth";
 import { getTrendKPIByPlant, type TrendGrain } from "@/lib/queries";
 import { parseOutputSel, type OutputSel } from "@/lib/output/outputSel";
+import { dimsFromKey, dimsFromParams, dimsKey } from "@/lib/output/outputDims";
 
 function daysAgo(n: number): string {
   return ymd(prodDay(-n));
@@ -23,8 +24,8 @@ function resolvePeriodDates(period: string): { startDate: string; endDate: strin
   }
 }
 
-async function runTrendQuery(plant: string, startDate: string, endDate: string, kpiType: string, period: string | undefined, grain: TrendGrain, outputSel: OutputSel | null = null) {
-  const rows = await getTrendKPIByPlant({ plant, startDate, endDate, kpiType, period, grain, outputSel });
+async function runTrendQuery(plant: string, startDate: string, endDate: string, kpiType: string, period: string | undefined, grain: TrendGrain, outputSel: OutputSel | null = null, outDimsKey = "") {
+  const rows = await getTrendKPIByPlant({ plant, startDate, endDate, kpiType, period, grain, outputSel, outputDims: dimsFromKey(outDimsKey) });
 
   const plantsSet = new Set<string>();
   const weekMap   = new Map<string, Record<string, number>>();
@@ -58,22 +59,22 @@ async function runTrendQuery(plant: string, startDate: string, endDate: string, 
   };
 }
 
-// Cache key: [plant, period, kpiType, grain, Output cross-filter] for presets — stable regardless of exact dates.
+// Cache key: [plant, period, kpiType, grain, Output cross-filter, Output filter card] for presets — stable regardless of exact dates.
 const fetchTrendByPeriod = unstable_cache(
-  async (plant: string, period: string, kpiType: string, grain: TrendGrain, fdim = "", fval = "") => {
+  async (plant: string, period: string, kpiType: string, grain: TrendGrain, fdim = "", fval = "", outDimsKey = "") => {
     const { startDate, endDate } = resolvePeriodDates(period);
-    return runTrendQuery(plant, startDate, endDate, kpiType, period, grain, fdim ? { dim: fdim, value: fval } as OutputSel : null);
+    return runTrendQuery(plant, startDate, endDate, kpiType, period, grain, fdim ? { dim: fdim, value: fval } as OutputSel : null, outDimsKey);
   },
-  ["trends-by-period-v14"],
+  ["trends-by-period-v16"],
   { revalidate: 3600, tags: ["trends"] }
 );
 
-// Cache key: [plant, startDate, endDate, kpiType, grain, Output cross-filter] for custom date ranges.
+// Cache key: [plant, startDate, endDate, kpiType, grain, Output cross-filter, Output filter card] for custom date ranges.
 const fetchTrendByDates = unstable_cache(
-  async (plant: string, startDate: string, endDate: string, kpiType: string, grain: TrendGrain, fdim = "", fval = "") => {
-    return runTrendQuery(plant, startDate, endDate, kpiType, undefined, grain, fdim ? { dim: fdim, value: fval } as OutputSel : null);
+  async (plant: string, startDate: string, endDate: string, kpiType: string, grain: TrendGrain, fdim = "", fval = "", outDimsKey = "") => {
+    return runTrendQuery(plant, startDate, endDate, kpiType, undefined, grain, fdim ? { dim: fdim, value: fval } as OutputSel : null, outDimsKey);
   },
-  ["trends-by-dates-v14"],
+  ["trends-by-dates-v16"],
   { revalidate: 3600, tags: ["trends"] }
 );
 
@@ -92,11 +93,13 @@ export async function GET(req: NextRequest) {
   const grain: TrendGrain = searchParams.get("grain") === "month" ? "month" : "week";
   // Output cross-filter (brand / line / …) — only the Output trend uses it
   const sel = kpiType === "output" ? parseOutputSel(searchParams) : null;
+  // Output page filter card (No. PO … Material form) — only the Output trend uses it
+  const outKey = kpiType === "output" ? dimsKey(dimsFromParams(searchParams)) : "";
 
   try {
     const data = KNOWN_PERIODS.has(period)
-      ? await fetchTrendByPeriod(plant, period, kpiType, grain, sel?.dim ?? "", sel?.value ?? "")
-      : await fetchTrendByDates(plant, startDate, endDate, kpiType, grain, sel?.dim ?? "", sel?.value ?? "");
+      ? await fetchTrendByPeriod(plant, period, kpiType, grain, sel?.dim ?? "", sel?.value ?? "", outKey)
+      : await fetchTrendByDates(plant, startDate, endDate, kpiType, grain, sel?.dim ?? "", sel?.value ?? "", outKey);
     return NextResponse.json(data);
   } catch (err) {
     console.error("Trends query error:", err);

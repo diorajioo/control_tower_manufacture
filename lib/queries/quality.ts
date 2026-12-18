@@ -72,7 +72,7 @@ export async function getYieldKPI(filters: QueryFilters) {
   };
 }
 
-// OEE → DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES (Snowflake-only, real Availability).
+// OEE → DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES (Snowflake-only by choice — user rule 2026-12-18: OEE reads Snowflake, every other metric ClickHouse; real Availability).
 // Source = IoT/AUK system with pre-computed OEE, Availability, Performance, Quality per 15-min interval per machine.
 // OEE_SCORE_VALUE > 0 filters out idle intervals (machines off / no production).
 export async function getOEEByPlant(filters: QueryFilters) {
@@ -88,7 +88,7 @@ export async function getOEEByPlant(filters: QueryFilters) {
     FROM DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES
     WHERE ${datePred}
       AND OEE_SCORE_VALUE > 0
-      AND FACTORY_ID IS NOT NULL
+      AND COALESCE(FACTORY_ID, '') <> ''  -- ClickHouse stores a missing factory as '', Snowflake as NULL
       ${plantSql}
     GROUP BY FACTORY_ID
     ORDER BY PLANT

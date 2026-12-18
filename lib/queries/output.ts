@@ -232,17 +232,32 @@ export async function getOutputPoList(filters: QueryFilters, metric: "fg" | "bul
 export async function getOutputFilterOptions(filters: QueryFilters, metric: "fg" | "bulk") {
   const bulk = metric === "bulk";
   const src = bulk ? bulkRows(filters) : fgRows(filters);
-  const distinct = (col: string) =>
-    executeQuery<{ V: string }>(`SELECT DISTINCT ${col} AS V FROM (${src.sql}) x WHERE ${col} IS NOT NULL ORDER BY V`, src.binds)
-      .then((rows) => rows.map((r) => ({ value: String(r.V), label: String(r.V) })));
-  const [brand, line, variant, form] = await Promise.all([
-    distinct("PRODUCT_BRAND_NAME"),
+  type Opt = { value: string; label: string };
+  const distinct = (col: string, nameCol?: string): Promise<Opt[]> =>
+    executeQuery<{ V: string; L: string | null }>(
+      `SELECT ${col} AS V, ${nameCol ? `MAX(${nameCol})` : "NULL"} AS L FROM (${src.sql}) x WHERE ${col} IS NOT NULL GROUP BY ${col} ORDER BY V LIMIT 30000`,
+      src.binds,
+    ).then((rows) => rows.map((r) => ({ value: String(r.V), label: r.L ? `${r.V} · ${r.L}` : String(r.V) })));
+  // FG only: values from the lead time rows of the FG POs in range (Activity, Line category)
+  const viaLt = (col: string): Promise<Opt[]> => bulk ? Promise.resolve([]) :
+    executeQuery<{ V: string }>(
+      `SELECT DISTINCT ${col} AS V FROM MIGRATION.CONTROL_TOWER.CT_MANUF_LEADTIME
+       WHERE ${col} IS NOT NULL AND PROCESS_ORDER_FG IN (SELECT SNFG_NAME FROM (${src.sql}) x)
+       ORDER BY V`,
+      src.binds,
+    ).then((rows) => rows.map((r) => ({ value: String(r.V), label: String(r.V) })));
+  const [po, activity, lineCategory, line, su_group, sku, variant, brand, form] = await Promise.all([
+    distinct(bulk ? "NOMO_NAME" : "SNFG_NAME"),
+    viaLt("ACTIVITY"),
+    viaLt("LINE_CATEGORY"),
     distinct("LINE_NAME"),
+    bulk ? Promise.resolve([]) : distinct("SKU_GROUP"),
+    bulk ? distinct("COITEM_BULK_CODE", "BULK_NAME") : distinct("COITEM_CODE", "FINISHED_GOOD_NAME"),
     distinct("VARIANT_NAME"),
+    distinct("PRODUCT_BRAND_NAME"),
     distinct("MATERIAL_FORM_NAME"),
   ]);
-  const su_group = bulk ? [] : await distinct("SKU_GROUP");
-  return { brand, line, su_group, variant, form };
+  return { po, activity, lineCategory, line, su_group, sku, variant, brand, form };
 }
 
 // Output (Bulk) → PRODUCTION_OUTPUT_OLAH_SAP.REALIZATION_QUANTITY filtered on CORRECTION_DATE

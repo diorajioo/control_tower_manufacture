@@ -1,23 +1,28 @@
 "use client";
 
-// Output page filter card — multi-select dims: Brand · Line · SKU Group (FG only) · Variant · Material Form.
-// Analogous to LeadTimeFilterCard; options fetched from /api/output/options filtered by header filters + metric.
+// Output page filter card (sticky on the page, same layout as LeadTimeFilterCard):
+// Finished Goods / Bulk · then No. PO · Activity · Line category · Line · SKU group · SKU · Variant · Brand · Material form.
+// Activity and Line category come from the FG PO's lead time rows; they and SKU group do not exist for Bulk and are
+// shown locked there (CLAUDE.md → Filter contract). Options from /api/output/options (header filters + metric).
 
 import { withBase } from "@/lib/basePath";
 import { useEffect, useState } from "react";
-import { MultiSelectField, type FieldOption } from "@/components/ui/FilterField";
-import { OUTPUT_DIM_COLUMNS, type OutputDims } from "@/lib/output/outputDims";
+import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
+import { FIELD_LABEL, MultiSelectField, type FieldOption } from "@/components/ui/FilterField";
+import { OUTPUT_DIM_COLUMNS, dimAvailable, type OutputDims } from "@/lib/output/outputDims";
 
 type Options = Partial<Record<keyof OutputDims, FieldOption[]>>;
 
 export function OutputFilterCard({
   base,
   metric,
+  onMetric,
   dims,
   onDims,
 }: {
   base: { plant: string; startDate: string; endDate: string; period?: string };
   metric: "fg" | "bulk";
+  onMetric: (m: "fg" | "bulk") => void;
   dims: OutputDims;
   onDims: (d: OutputDims) => void;
 }) {
@@ -35,24 +40,42 @@ export function OutputFilterCard({
     return () => { cancelled = true; };
   }, [base.plant, base.startDate, base.endDate, base.period, metric]);
 
-  const active = OUTPUT_DIM_COLUMNS.filter(({ key }) => (dims[key]?.length ?? 0) > 0).length;
+  const bulk = metric === "bulk";
+  const active = OUTPUT_DIM_COLUMNS.filter((c) => dimAvailable(c, bulk) && (dims[c.key]?.length ?? 0) > 0).length;
 
   return (
-    <div className="rounded-lg border border-[#EBEBEB] bg-white px-3 py-2.5 flex items-end gap-2.5 flex-wrap">
-      {OUTPUT_DIM_COLUMNS.map(({ key, label, allLabel, width, bulkCol }) => {
-        const unavailable = metric === "bulk" && bulkCol === null;
-        if (unavailable) return null;
-        return (
+    <div className="flex items-end gap-2.5 flex-wrap">
+      <div className="shrink-0">
+        <span className={FIELD_LABEL}>Output</span>
+        <SegmentedToggle<"fg" | "bulk">
+          ariaLabel="Output metric"
+          options={[{ key: "fg", label: "Finished Goods" }, { key: "bulk", label: "Bulk" }]}
+          value={metric}
+          onChange={onMetric}
+        />
+      </div>
+
+      <div className="w-px self-stretch bg-slate-100 mx-0.5" />
+
+      {OUTPUT_DIM_COLUMNS.map((c) => {
+        const field = (
           <MultiSelectField
-            key={key}
-            label={label}
-            value={dims[key] ?? []}
-            width={width}
-            options={options?.[key] ?? []}
+            key={c.key}
+            label={c.label}
+            value={dimAvailable(c, bulk) ? dims[c.key] ?? [] : []}
+            width={c.width}
+            options={options?.[c.key] ?? []}
             loading={!options}
-            allLabel={allLabel}
-            onChange={(v) => onDims({ ...dims, [key]: v.length ? v : undefined })}
+            allLabel={c.allLabel}
+            onChange={(v) => onDims({ ...dims, [c.key]: v.length ? v : undefined })}
           />
+        );
+        if (dimAvailable(c, bulk)) return field;
+        // Not in the Bulk data: shown, not usable
+        return (
+          <div key={c.key} title={`${c.label} is not in the Bulk data (Finished Goods only)`} aria-disabled="true">
+            <div className="pointer-events-none select-none opacity-40">{field}</div>
+          </div>
         );
       })}
 

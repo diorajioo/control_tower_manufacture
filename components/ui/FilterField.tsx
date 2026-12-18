@@ -4,6 +4,7 @@
 // Used by the Header filter bar and the Lead Time page filter card. Spec: docs/UI_UX.md → Header → Filter bar.
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Spinner } from "@/components/ui/Loading";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -99,7 +100,9 @@ export function SelectField({ label, value, options, onChange, allLabel, width =
                 {value === o.value && <Check size={10} className="text-[#1E4076] shrink-0" />}
               </button>
             ))}
-            {matches.total === 0 && <p className="px-3 py-2 text-[11px] text-slate-400">No match</p>}
+            {matches.total === 0 && (loading
+              ? <p className="px-3 py-2 text-[11px] text-slate-400 flex items-center gap-2"><Spinner />Loading options…</p>
+              : <p className="px-3 py-2 text-[11px] text-slate-400">No match</p>)}
             {matches.total > SHOW_MAX && (
               <p className="px-3 py-1.5 text-[10.5px] text-slate-400">{matches.total - SHOW_MAX} more — type to narrow</p>
             )}
@@ -218,7 +221,9 @@ export function MultiSelectField({ label, value, options, onChange, allLabel, wi
             ) : (
               matches.shown.map(renderItem)
             )}
-            {matches.total === 0 && <p className="px-3 py-2 text-[11px] text-slate-400">No match</p>}
+            {matches.total === 0 && (loading
+              ? <p className="px-3 py-2 text-[11px] text-slate-400 flex items-center gap-2"><Spinner />Loading options…</p>
+              : <p className="px-3 py-2 text-[11px] text-slate-400">No match</p>)}
             {matches.total > SHOW_MAX && (
               <p className="px-3 py-1.5 text-[10.5px] text-slate-400">{matches.total - SHOW_MAX} more — type to narrow</p>
             )}

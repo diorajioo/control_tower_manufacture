@@ -250,9 +250,9 @@ All 6 models are available in the FloatingChat model picker.
 ## Rate Limiting
 
 Implemented in `middleware.ts`:
-- `/api/chat`: 30 req/min per IP
-- `/api/dashboard/summary`: 10 req/min per IP
-- All other `/api/*`: 120 req/min per IP (`/api/auth/*` is exempt, so dashboard traffic never blocks a sign-in)
+- `/api/chat`: 30 req/min per user (per IP without a session)
+- `/api/dashboard/summary`: 10 req/min per user (per IP without a session)
+- All other `/api/*`: 300 req/min per signed-in user, per IP without a session (`/api/auth/*` is exempt, so dashboard traffic never blocks a sign-in). Counted per user since 2026-12-18: many people share one IP behind the office NAT / Poros ingress
 - `/api/debug/*`: blocked entirely in production
 
 ## Security Headers

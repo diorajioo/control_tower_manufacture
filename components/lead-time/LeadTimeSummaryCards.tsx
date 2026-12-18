@@ -4,6 +4,7 @@
 // Data: /api/lead-time/analysis (gross / nett stats per PO, weekly series, composition). Values arrive in days.
 
 import { withBase } from "@/lib/basePath";
+import { Spinner, refetchStyle } from "@/components/ui/Loading";
 import { useEffect, useState } from "react";
 import { ResponsiveLine } from "@nivo/line";
 import { LineDraw } from "@/components/charts/LineDraw";
@@ -99,11 +100,12 @@ export function LeadTimeSummaryCard({ stats, weekly, basis, scope, unit, targetD
 
   return (
     <div className={CARD}>
-      <div className="px-4 pt-3.5 pb-3 flex-1">
+      <div className="px-4 pt-3.5 pb-3 flex-1" style={refetchStyle(loading && stats != null)}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-1.5 min-w-0">
             <div className="flex items-center gap-1.5">
               <span className={TITLE}>Lead Time</span>
+              {loading && <Spinner />}
               <InfoTooltip size={12} width={260}
                 text={gross
                   ? `Average gross lead time per PO: ${start} → Receive NDC, POs completed in the period. Status vs the ${targetDays}-day target (at risk up to +15%).`
@@ -111,7 +113,7 @@ export function LeadTimeSummaryCard({ stats, weekly, basis, scope, unit, targetD
             </div>
             <div className="flex items-baseline gap-1.5">
               <span className="text-[30px] font-bold leading-none tabular-nums" style={{ color: avg == null ? "#d0d5dd" : "#101828" }}>
-                {loading ? "…" : fmtLt(avg, unit)}
+                {loading && avg == null ? "…" : fmtLt(avg, unit)}
               </span>
               <span className="text-[12px] text-slate-400">{unit}</span>
               {trend != null && (
@@ -156,7 +158,7 @@ export function LeadTimeSummaryCard({ stats, weekly, basis, scope, unit, targetD
           </p>
         )}
       </div>
-      <div className="border-t border-[#eceef2] px-4 py-1.5 text-[11px] text-slate-500 flex justify-between gap-3">
+      <div className="border-t border-[#eceef2] px-4 py-1.5 text-[11px] text-slate-500 flex justify-between gap-3" style={refetchStyle(loading && stats != null)}>
         <span className="truncate">{gross ? `Gross · ${start} → Receive NDC` : "Nett · Weighing → Receive NDC, no WIP"}</span>
         <span className="tabular-nums shrink-0">{stats ? `${stats.poCount.toLocaleString("en-US")} POs` : ""}</span>
       </div>
@@ -178,10 +180,11 @@ export function LeadTimeCompositionCard({ comp, unit, loading }: {
     <div className={CARD}>
       <div className="px-4 pt-3.5 pb-2 flex items-center gap-1.5">
         <span className={TITLE}>Lead time composition</span>
+        {loading && <Spinner />}
         <InfoTooltip size={12} width={260}
           text="Average per PO by activity category, on the Scope and Basis above. Same split as the sunburst: when activities run in parallel the time goes to the one that started last, so VA + NNVA + UNVA = the lead time." />
       </div>
-      <div className="px-4 pb-3.5 flex flex-col">
+      <div className="px-4 pb-3.5 flex flex-col" style={refetchStyle(loading && comp != null)}>
         {COMP.map((c, i) => {
           const v = comp?.[c.key] ?? 0;
           const share = total > 0 ? (v / total) * 100 : 0;
@@ -189,8 +192,8 @@ export function LeadTimeCompositionCard({ comp, unit, loading }: {
             <div key={c.key} className={`flex items-center gap-3 py-2.5 ${i > 0 ? "border-t border-slate-100" : ""}`} title={c.info}>
               <span className="w-2 h-2 rounded-[2px] shrink-0" style={{ background: c.color }} />
               <span className="w-[72px] text-[11.5px] font-bold text-slate-700 shrink-0">{c.label}</span>
-              <div className="flex-1 h-[6px] rounded-full bg-slate-100 overflow-hidden">
-                <div className="h-full rounded-full" style={{ width: `${loading ? 0 : share}%`, background: c.color, transition: "width 300ms ease-out" }} />
+              <div className={`flex-1 h-[6px] rounded-full bg-slate-100 overflow-hidden${loading && !comp ? " animate-pulse" : ""}`}>
+                <div className="h-full rounded-full" style={{ width: `${share}%`, background: c.color, transition: "width 300ms ease-out" }} />
               </div>
               <span className="w-[86px] text-right text-[12px] font-bold text-slate-900 tabular-nums shrink-0">
                 {comp ? fmtLt(v, unit) : "—"} <span className="text-[10.5px] font-normal text-slate-400">{unit}</span>

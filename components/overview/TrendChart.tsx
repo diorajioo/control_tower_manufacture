@@ -1,6 +1,7 @@
 "use client";
 
 import { withBase } from "@/lib/basePath";
+import { SkeletonBlock } from "@/components/ui/Loading";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useI18n } from "@/lib/ui/i18n";
 import { ResponsiveLine } from "@nivo/line";
@@ -67,7 +68,8 @@ const KPI_TAB_LABELS: Record<string, string> = {
 export function TrendChart({ filters, kpiType, onKpiChange, chartHeight = 195, fillHeight = false, hideSelector = false, hoveredPlant = null, onPlantHover, outputMode = "fg", productivityMode = "e2e", yieldUnit: yieldUnitProp, onYieldUnit }: TrendChartProps) {
   const [data,    setData]    = useState<Record<string, unknown>[]>([]);
   const [plants,  setPlants]  = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
+  // true from the first render: the fetch starts in an effect, and "No data" must not flash before it
+  const [loading, setLoading] = useState(kpiType !== "bulkloss");
   const [grain,   setGrain]   = useState<TrendGrain>("week");
   // Yield · Bulk loss = the /yield Bulk loss trend (ClickHouse 2c), Daily → Yearly, own loading state
   const [yieldGrain, setYieldGrain] = useState<YieldGrain>("week");
@@ -339,6 +341,8 @@ export function TrendChart({ filters, kpiType, onKpiChange, chartHeight = 195, f
             filters={{ plant: filters.plant, startDate: filters.startDate, endDate: filters.endDate, period: filters.period ?? "" }}
             grain={yieldGrain} onLoading={setYieldLoading} unit={yieldUnit}
           />
+        ) : isEmpty && loading ? (
+          <SkeletonBlock height={fillHeight ? "100%" : chartHeight} />
         ) : isEmpty ? (
           <div className="h-full flex items-center justify-center text-[11px] text-gray-300">No data available</div>
         ) : (

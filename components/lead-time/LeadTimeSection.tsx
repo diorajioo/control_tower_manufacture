@@ -8,6 +8,7 @@ import { PROCESS_GROUPS } from "@/lib/lead-time/leadTimeStages";
 import { LeadTimeHistogram } from "@/components/lead-time/LeadTimeHistogram";
 import { TacticalParetoChart } from "@/components/lead-time/TacticalParetoChart";
 import { DonutCard, type DonutSegment, SectionHeading, SkeletonCard, TKpiCard } from "@/components/tactical/TacticalCards";
+import { Spinner, refetchStyle } from "@/components/ui/Loading";
 import { type LtMeasure, type LtUnit, type TacticalFilters, type TacticalViewProps, fmtLt, ltFactor } from "@/components/tactical/types";
 
 // ── Sections ──────────────────────────────────────────────────────────────────
@@ -38,18 +39,21 @@ interface LtAnalysis {
 /** /api/lead-time/analysis for the Tactical Lead Time section (Header filters + PO Created / Released + Gross / Nett). */
 function useLtAnalysis(filters: TacticalFilters, scope: "created" | "released", metric: LtMeasure) {
   const [data, setData] = useState<LtAnalysis | null>(null);
+  const [loading, setLoading] = useState(true);
   const params = new URLSearchParams({ plant: filters.plant, startDate: filters.startDate, endDate: filters.endDate, scope, metric });
   if (filters.period) params.set("period", filters.period);
   const url = withBase(`/api/lead-time/analysis?${params}`);
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
     fetch(url)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (!cancelled) setData(d && !d.error ? d : null); })
-      .catch(() => { if (!cancelled) setData(null); });
+      .catch(() => { if (!cancelled) setData(null); })
+      .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [url]);
-  return data;
+  return { data, loading };
 }
 
 export function LeadTimeSection({ kpi, loading, plantLT, stageStd, stageLoading, ltBasis, onLtBasisChange, tacticalFilters }: TacticalViewProps) {
@@ -67,7 +71,9 @@ export function LeadTimeSection({ kpi, loading, plantLT, stageStd, stageLoading,
 
   // Card trend / sparkline / PO count and both donuts follow PO Created / Released and Gross / Nett
   // (/api/lead-time/analysis, same data as the Lead Time page); the KPI snapshot is PO Created only.
-  const analysis = useLtAnalysis(tacticalFilters, ltBasis, measure);
+  const { data: analysis, loading: analysisLoading } = useLtAnalysis(tacticalFilters, ltBasis, measure);
+  // Toggle / filter refetch: cards and donuts keep the old values at 45% until the new ones land
+  const cardsRefetching = !loading && (analysisLoading || !!stageLoading);
 
   const comp = analysis?.composition;
   const c = comp ? { vaDays: comp.va, nnvaDays: comp.nnva, unvaDays: comp.unva } : kpi?.leadTime.composition;
@@ -131,6 +137,7 @@ export function LeadTimeSection({ kpi, loading, plantLT, stageStd, stageLoading,
       <SectionHeading
         title="Lead Time"
         right={<>
+          {cardsRefetching && <Spinner />}
           <SegmentedToggle<"created" | "released">
             ariaLabel="Lead time start"
             options={[{ key: "created", label: "PO Created" }, { key: "released", label: "PO Released" }]}
@@ -152,7 +159,7 @@ export function LeadTimeSection({ kpi, loading, plantLT, stageStd, stageLoading,
         </>}
       />
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 gap-3" style={refetchStyle(cardsRefetching)}>
         {loading ? (
           Array.from({ length: 3 }).map((_, i) => <SkeletonCard key={i} />)
         ) : (

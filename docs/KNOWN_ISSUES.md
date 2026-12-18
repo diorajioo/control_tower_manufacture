@@ -9,6 +9,7 @@ All gaps from the 2026-11-02 audit are fixed (CLAUDE.md → Filter contract). By
 - **At-Risk POs** (Overview alert bar) is live status — POs released in the last 60 days and not yet at NDC — so it follows the plant only; the panel says "open today" and the ⓘ explains it.
 - **Bulk Loss** ignores the plant filter (no plant per batch in its calculation yet).
 - **Output plant comes from the form** (no PLANT column in the datamarts; user decision 2026-11-02): `OUTPUT_FORM_PLANT` maps LIQUID → J2, SEMISOLID → J4, POWDER → J1, J6 → J6. ~1% of SEMISOLID FG pcs are actually made outside J4; a new form shows as "(Not set)" until it is added to the map.
+- **Output filter card: Activity and Line category are FG only, via the PO** (2026-12-18): the Output datamarts have no activity or line category, so an FG row is kept when its PO (`SNFG_NAME`) has a lead time row with that value. Bulk has no such link (and no SKU group): those fields are locked on Bulk.
 - **Output ignores the 07:00 production-day cutoff**: `CORRECTION_DATE` is a DATE without time, so Output days are the datamart's own. Every other date filter uses the production day (`lib/kpi/productionDay.ts`).
 - POs without a Weighing row (~6% YTD) start nett at their first activity that is neither PO nor WIP (usually Mixing).
 - Data to check with the data team: PO 210000004965 has 83.89 d of overlapping RECEIVE NDC rows (its nett is 83 d); PO 210000074037 has a negative NET_LEADTIME (no longer used for nett).

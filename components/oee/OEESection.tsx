@@ -14,7 +14,8 @@ import {
 } from "@/components/charts/StandardLine";
 import { ToggleSelect } from "@/components/ui/ToggleSelect";
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
-import { TKpiCard, SectionHeading } from "@/components/tactical/TacticalCards";
+import { TKpiCard, SectionHeading, SkeletonCard } from "@/components/tactical/TacticalCards";
+import { SkeletonBlock, Spinner, refetchStyle } from "@/components/ui/Loading";
 import { OEEGaugeRing } from "@/components/oee/OEEGaugeRing";
 import { type TacticalViewProps, type TacticalFilters } from "@/components/tactical/types";
 import { PLANT_COLORS, SERIES_TOTAL_COLOR } from "@/lib/ui/chartConfig";
@@ -329,8 +330,8 @@ function LossBar({ value, color, total = 100 }: { value: number; color: string; 
   );
 }
 
-function LossTree({ oee, availability, performance, quality, noData }: {
-  oee: number; availability: number; performance: number; quality: number; noData: boolean;
+function LossTree({ oee, availability, performance, quality, noData, loading = false }: {
+  oee: number; availability: number; performance: number; quality: number; noData: boolean; loading?: boolean;
 }) {
   const A = availability / 100, P = performance / 100;
   const availLoss = (1 - A) * 100;
@@ -379,15 +380,19 @@ function LossTree({ oee, availability, performance, quality, noData }: {
         <span className="text-[11.5px] font-bold text-slate-500 uppercase tracking-[0.08em] leading-none">
           Loss Tree
         </span>
-        <span className="text-[9.5px] text-slate-400">Source: OEE components (IoT / AUK)</span>
+        <span className="flex items-center gap-2 text-[9.5px] text-slate-400">
+          {loading && <Spinner />}Source: OEE components (IoT / AUK)
+        </span>
       </div>
 
-      {noData ? (
+      {loading && noData ? (
+        <SkeletonBlock height={200} />
+      ) : noData ? (
         <div className="flex items-center justify-center text-[11px] text-gray-300" style={{ height: 200 }}>
           No OEE data available
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3" style={refetchStyle(loading)}>
           {nodes.map((node) => (
             <div key={node.label}>
               {/* Top-level row */}
@@ -435,7 +440,8 @@ function LossTree({ oee, availability, performance, quality, noData }: {
 
 export function OEESection({ kpi, loading, tacticalFilters }: OEESectionProps) {
   const oee = kpi?.oee;
-  const isLoading = loading && !oee;
+  const isLoading = loading && !oee;          // first load: skeletons, never "No Data"
+  const refetching = loading && !!oee;        // refetch: old values at 45%
   const noData = !oee || oee.byPlant.length === 0;
 
   return (
@@ -443,7 +449,12 @@ export function OEESection({ kpi, loading, tacticalFilters }: OEESectionProps) {
       <SectionHeading title="OEE" />
 
       {/* Row 1: 4 KPI cards */}
-      <div className="grid grid-cols-4 gap-3">
+      {isLoading ? (
+        <div className="grid grid-cols-4 gap-3">
+          {Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)}
+        </div>
+      ) : (
+      <div className="grid grid-cols-4 gap-3" style={refetchStyle(refetching)}>
         <TKpiCard
           label="OEE"
           value={oee ? oee.value.toFixed(1) : null}
@@ -452,7 +463,6 @@ export function OEESection({ kpi, loading, tacticalFilters }: OEESectionProps) {
           sparkline={oee?.sparkline}
           sparkUnit="weeks"
           footerLeft="Overall Equipment Effectiveness"
-          noData={isLoading}
         />
         <TKpiCard
           label="Availability"
@@ -460,7 +470,6 @@ export function OEESection({ kpi, loading, tacticalFilters }: OEESectionProps) {
           unit="%"
           trend={oee ? relChange(oee.availability, oee.prevAvailability) : null}
           footerLeft="Machine uptime from IoT (AUK)"
-          noData={isLoading}
         />
         <TKpiCard
           label="Performance"
@@ -468,7 +477,6 @@ export function OEESection({ kpi, loading, tacticalFilters }: OEESectionProps) {
           unit="%"
           trend={oee ? relChange(oee.performance, oee.prevPerformance) : null}
           footerLeft="Actual ÷ Standard productivity"
-          noData={isLoading}
         />
         <TKpiCard
           label="Quality"
@@ -476,13 +484,16 @@ export function OEESection({ kpi, loading, tacticalFilters }: OEESectionProps) {
           unit="%"
           trend={oee ? relChange(oee.quality, oee.prevQuality) : null}
           footerLeft="Good pcs ÷ Total pcs"
-          noData={isLoading}
         />
       </div>
+      )}
 
       {/* Row 2: Ring gauge (left) + OEE Trend (right) */}
       <div className="grid gap-4" style={{ gridTemplateColumns: "240px 1fr" }}>
-        <div className="bg-white rounded-lg border border-[#EBEBEB] p-4 flex items-center justify-center">
+        <div className="relative bg-white rounded-lg border border-[#EBEBEB] p-4 flex items-center justify-center">
+          {loading && <Spinner className="absolute top-3 right-3" />}
+          {isLoading ? <SkeletonBlock height={200} className="w-full" /> : (
+          <div className="flex items-center justify-center" style={refetchStyle(refetching)}>
           <OEEGaugeRing
             oee={oee?.value ?? 0}
             availability={oee?.availability ?? 0}
@@ -490,6 +501,8 @@ export function OEESection({ kpi, loading, tacticalFilters }: OEESectionProps) {
             quality={oee?.quality ?? 0}
             noData={noData}
           />
+          </div>
+          )}
         </div>
         <OEETrendChart filters={tacticalFilters} />
       </div>
@@ -498,6 +511,7 @@ export function OEESection({ kpi, loading, tacticalFilters }: OEESectionProps) {
       <div className="grid grid-cols-2 gap-4">
         <LossPerPlant byPlant={oee?.byPlant ?? []} loading={isLoading} />
         <LossTree
+          loading={loading}
           oee={oee?.value ?? 0}
           availability={oee?.availability ?? 0}
           performance={oee?.performance ?? 0}

@@ -23,6 +23,7 @@ import { LeadTimePlantTable, type PlantBreakdown, type PlantActivity } from "@/c
 import type { StageStdPoint } from "@/components/lead-time/LeadTimeStageStdChart";
 import { TacticalParetoChart } from "@/components/lead-time/TacticalParetoChart";
 import { LeadTimeFilterCard, type LtBasis, type LtScope, type LtUnit } from "@/components/lead-time/LeadTimeFilterCard";
+import { StickyFilterBar } from "@/components/ui/StickyFilterBar";
 import { LeadTimeBoxPlot } from "@/components/lead-time/LeadTimeBoxPlot";
 import { LeadTimeSummaryCard, LeadTimeCompositionCard, type LtStats } from "@/components/lead-time/LeadTimeSummaryCards";
 import { ProcessSunburst, type ActivityTime } from "@/components/lead-time/ProcessSunburst";
@@ -194,14 +195,15 @@ export default function LeadTimePage() {
         />
 
         <main className="flex-1 overflow-y-auto min-h-0 px-5 py-4 flex flex-col gap-3.5">
-          <LeadTimeFilterCard
-            base={filters}
-            scope={scope} onScope={(v) => { setScope(v); trackFilterApplied("lead_time", "apply", { lt_basis: v }); }}
-            basis={basis} onBasis={setBasis}
-            unit={unit} onUnit={setUnit}
-            dims={dims} onDims={setDims}
-            frozen
-          />
+          <StickyFilterBar>
+            <LeadTimeFilterCard
+              base={filters}
+              scope={scope} onScope={(v) => { setScope(v); trackFilterApplied("lead_time", "apply", { lt_basis: v }); }}
+              basis={basis} onBasis={setBasis}
+              unit={unit} onUnit={setUnit}
+              dims={dims} onDims={setDims}
+            />
+          </StickyFilterBar>
 
           {/* Tabs — same minimal style as the Overview Tactical tab bar */}
           <div className="border-b border-slate-200 flex items-center gap-5" role="tablist">

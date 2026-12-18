@@ -33,7 +33,7 @@ export function YieldUpstream({ filters, dims, data, loading, grain, onGrain, pi
     high: `Review · Factory · ${share(w.m(c?.highLossKg, c?.highLossIdr) ?? 0, w.m(t?.lossKg, t?.lossIdr) ?? 0).toFixed(1)}% of loss${w.isIdr ? " value" : ""}`,
   };
 
-  const ai = useYieldAI("upstream", data, null);
+  const ai = useYieldAI("upstream", data, null, loading);
 
   return (
     <div className="flex flex-col gap-4">

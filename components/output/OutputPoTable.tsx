@@ -1,6 +1,7 @@
 "use client";
 
 import { withBase } from "@/lib/basePath";
+import { dimsKey } from "@/lib/output/outputDims";
 import { useEffect, useMemo, useState } from "react";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { MultiSelectField } from "@/components/ui/FilterField";
@@ -43,7 +44,7 @@ export function OutputPoTable({ filters, metric, pick }: {
       ))
       .catch(() => setRows([]))
       .finally(() => setLoading(false));
-  }, [filters.plant, filters.startDate, filters.endDate, filters.period, metric, pick]);
+  }, [filters.plant, filters.startDate, filters.endDate, filters.period, dimsKey(filters.out), metric, pick]);
 
   const plantOptions = useMemo(
     () => [...new Set(rows.map((r) => r.plant))].filter(Boolean).sort().map((p) => ({ value: p, label: p })),

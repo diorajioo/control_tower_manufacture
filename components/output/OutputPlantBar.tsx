@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { Spinner, refetchStyle } from "@/components/ui/Loading";
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { useT } from "@/lib/ui/i18n";
 import { Fade } from "@/components/ui/Fade";
@@ -51,14 +52,16 @@ export function OutputPlantBar({ data, prev, yoy, onYoy, loading, metric, pick, 
     // Height follows the row (= the Output Trend card next to it); the plot fills what is left under the title
     <div className="rounded-lg border border-[#EBEBEB] bg-white p-4 h-full flex flex-col" style={{ fontFamily: "Lato, sans-serif" }}>
       <div className="flex items-center gap-1.5 mb-3">
-        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 flex-1">Output per Plant</p>
+        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Output per Plant</p>
+        {loading && <Spinner />}
+        <span className="flex-1" />
         <InfoTooltip
           text={`${metric === "bulk" ? "Bulk accepted (kg)" : "FG released (pcs)"} per plant in the selected period. Click a bar to filter all charts to that plant.`}
           size={13} width={240}
         />
         <SegmentedToggle<"off" | "yoy"> ariaLabel="Compare with last year" options={YOY_OPTIONS(t)} value={yoy} onChange={onYoy} />
       </div>
-      {loading ? (
+      {loading && sorted.length === 0 ? (
         <div className="flex-1 min-h-[240px] rounded bg-[#f9fafb] animate-pulse" />
       ) : sorted.length === 0 ? (
         <div className="flex-1 min-h-[240px] flex items-center justify-center">
@@ -66,7 +69,7 @@ export function OutputPlantBar({ data, prev, yoy, onYoy, loading, metric, pick, 
         </div>
       ) : (
         <Fade depKey={`${metric}|${yoy}|${sorted.map((d) => d.name + d.qty).join(",")}|${pick?.dim}:${pick?.value}`}>
-          <div className="flex-1 min-h-[240px]">
+          <div className="flex-1 min-h-[240px]" style={refetchStyle(loading)}>
             <ResponsiveBar
               data={sorted.map((d) => ({ plant: d.name, Qty: d.qty, LastYear: prevMap.get(d.name) ?? 0 }))}
               keys={showYoy ? ["Qty", "LastYear"] : ["Qty"]}

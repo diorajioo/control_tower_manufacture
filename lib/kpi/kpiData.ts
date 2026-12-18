@@ -359,7 +359,7 @@ const fetchByPeriod = unstable_cache(
     const { startDate, endDate } = resolvePeriodDates(period);
     return runKPIQueries(plant, startDate, endDate, period);
   },
-  ["kpi-by-period-v23"],
+  ["kpi-by-period-v24"],
   { revalidate: 3600, tags: ["kpi"] }
 );
 
@@ -367,7 +367,7 @@ const fetchByDates = unstable_cache(
   async (plant: string, startDate: string, endDate: string) => {
     return runKPIQueries(plant, startDate, endDate, undefined);
   },
-  ["kpi-by-dates-v23"],
+  ["kpi-by-dates-v24"],
   { revalidate: 3600, tags: ["kpi"] }
 );
 

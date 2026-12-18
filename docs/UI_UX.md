@@ -277,6 +277,17 @@ Any change of what a chart shows (toggle, drill-down, unit, new data) has a shor
 | Composition / progress bars | `width` transition 300 ms ease-out |
 Reduced motion → no animation. Hover never triggers these.
 
+### Loading states — never blank (user rule 2026-12-18)
+While a visual loads after a filter / toggle change it is never empty and never says "No data" / "All normal": that text may only show once loading is false. Primitives in `components/ui/Loading.tsx`:
+| Case | Shows |
+|---|---|
+| First load (no data yet) | Skeleton (`SkeletonBlock` / the card's own pulse placeholder) + `Spinner` next to the title |
+| Refetch (old data on screen) | Old content at 45% opacity (`refetchStyle(loading)`) + `Spinner` next to the title — same rule as the Standard Line Chart |
+| Dropdown options loading | Button "Loading…", open menu "Loading options…" with a spinner (`FilterField`) |
+
+### Sticky filter card
+Page filter cards (Lead Time, Output) sit in `StickyFilterBar` (`components/ui/StickyFilterBar.tsx`): a second Header row — white full-width band, `border-gray-100` hairline below, flush under the Header filters — pinned while `<main>` scrolls, so filters are reachable without scrolling back up and content scrolls under it without showing through (user feedback 2026-12-18). The filter fields inside have no card border of their own. `-top-4` is needed because a sticky element stops at the scroll container's padding edge.
+
 ### TrendChart
 (The StackedBarChart that once shared its KPI selector was rendered nowhere and was removed 2026-12-07.)
 

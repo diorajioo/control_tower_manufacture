@@ -68,7 +68,7 @@ export function YieldDownstream({ filters, dims, data, loading, grain, onGrain, 
     high: both((f) => fmtInt(f.checks.high)),
   };
 
-  const ai = useYieldAI("downstream", null, data);
+  const ai = useYieldAI("downstream", null, data, loading);
 
   return (
     <div className="flex flex-col gap-4">

@@ -4,7 +4,9 @@ import { SESSION_COOKIE, isSessionFresh } from "@/lib/basePath";
 
 // ── In-memory rate limiter ────────────────────────────────────────────────────
 // Per-serverless-instance; Vercel also applies edge-level DDoS protection.
-// Limits: 60 req/min on /api/chat, 120 req/min on other /api/* routes.
+// Counted per signed-in user (per IP only without a session): behind an office NAT or the Poros ingress many
+// people share one IP, and one Overview load alone sends dozens of /api calls (user report 2026-12-18).
+// Limits: 30 req/min on /api/chat, 10 on /api/dashboard/summary, 300 on other /api/* routes.
 
 interface RateEntry { count: number; windowStart: number }
 const store = new Map<string, RateEntry>();
@@ -72,10 +74,12 @@ export async function middleware(req: NextRequest) {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
       ?? req.headers.get("x-real-ip")
       ?? "unknown";
+    const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET, cookieName: SESSION_COOKIE }).catch(() => null);
+    const who = (token?.sub ?? token?.email) ? `u:${token.sub ?? token.email}` : `ip:${ip}`;
 
     // Chat endpoint: 30 req/min (Groq + Snowflake cost control)
     if (pathname.startsWith("/api/chat")) {
-      if (!rateLimit(`chat:${ip}`, 30)) {
+      if (!rateLimit(`chat:${who}`, 30)) {
         return NextResponse.json(
           { error: "Terlalu banyak permintaan. Coba lagi dalam satu menit." },
           { status: 429, headers: { "Retry-After": "60" } }
@@ -85,7 +89,7 @@ export async function middleware(req: NextRequest) {
 
     // AI summary endpoint: 10 req/min (cached 5 hours, so this should never be hit in practice)
     else if (pathname.startsWith("/api/dashboard/summary")) {
-      if (!rateLimit(`summary:${ip}`, 10)) {
+      if (!rateLimit(`summary:${who}`, 10)) {
         return NextResponse.json(
           { error: "Rate limit exceeded" },
           { status: 429, headers: { "Retry-After": "60" } }
@@ -93,9 +97,9 @@ export async function middleware(req: NextRequest) {
       }
     }
 
-    // General API: 120 req/min
+    // General API: 300 req/min
     else {
-      if (!rateLimit(`api:${ip}`, 120)) {
+      if (!rateLimit(`api:${who}`, 300)) {
         return NextResponse.json(
           { error: "Rate limit exceeded" },
           { status: 429, headers: { "Retry-After": "60" } }

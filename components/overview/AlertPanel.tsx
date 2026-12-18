@@ -1,6 +1,7 @@
 "use client";
 
 import { withBase } from "@/lib/basePath";
+import { Spinner } from "@/components/ui/Loading";
 import { useState, type ReactNode } from "react";
 import { AlertTriangle, AlertCircle, Info, X, ChevronDown, ChevronUp, Send, Check, Loader2, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
@@ -19,6 +20,8 @@ interface AlertPanelProps {
   endDate?: string;
   riskScores?: RiskPoResult[];
   riskLoading?: boolean;
+  /** KPI fetch running: show "Checking alerts…" instead of "All normal" / the previous filters' alerts */
+  loading?: boolean;
 }
 
 const SEVERITY_CONFIG = {
@@ -47,7 +50,7 @@ const SEVERITY_CONFIG = {
 
 type SendState = "idle" | "sending" | "sent" | "error";
 
-export function AlertPanel({ alerts, onDismiss, plant, period, startDate, endDate, riskScores = [], riskLoading = false }: AlertPanelProps) {
+export function AlertPanel({ alerts, onDismiss, plant, period, startDate, endDate, riskScores = [], riskLoading = false, loading = false }: AlertPanelProps) {
   const { t } = useT();
   const [collapsed, setCollapsed] = useState(true);
   const [sendState, setSendState] = useState<SendState>("idle");
@@ -58,6 +61,17 @@ export function AlertPanel({ alerts, onDismiss, plant, period, startDate, endDat
   const criticalCount = alerts.filter((a) => a.severity === "critical").length;
   const warningCount  = alerts.filter((a) => a.severity === "warning").length;
   const atRiskCount   = riskScores.filter((s) => s.score >= 0.5).length;
+
+  // KPI data still loading: alerts are not known yet — never show "All normal" or the previous filters' badges
+  if (loading) {
+    return (
+      <div className="rounded-lg border border-[#EBEBEB] bg-white px-4 py-2.5 flex items-center gap-2 shrink-0">
+        <AlertTriangle size={13} className="text-gray-300 shrink-0" />
+        <span className="text-xs font-semibold text-gray-400">{t("section_kpi_alerts")}</span>
+        <span className="ml-auto flex items-center gap-2 text-[11px] text-slate-400"><Spinner />Checking alerts…</span>
+      </div>
+    );
+  }
 
   if (alerts.length === 0 && !riskLoading && atRiskCount === 0) {
     return (

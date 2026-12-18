@@ -5,6 +5,7 @@
 - **Account:** yb58945.ap-southeast-3.aws (Jakarta region)
 - **Schema 1:** `MIGRATION.CONTROL_TOWER` — manufacturing process data
 - **Schema 2:** `DATAMART.CONTROL_TOWER` — production output from SAP (`PRODUCTION_OUTPUT_FG_SAP`, `PRODUCTION_OUTPUT_OLAH_SAP`, since 2026-12-04; same columns as the old `DATAMART.MANUFACTURE.DATAMART_PRODUCTION_OUTPUT_*`, data from 2026-01-05). `CORRECTION_DATE` = SAP posting date. ClickHouse: database `datamart__control_tower`.
+- **Schema 3:** `DATAMART.SMART_MANUFACTURE` — OEE from the AUK IoT system (`DETAIL_OEE_15_MINUTES`, per machine per 15 min). **Read from Snowflake by choice (user rule 2026-12-18): OEE = Snowflake, every other metric = ClickHouse** (`executeSnowflakeQuery`). The service user `WEB_CT_MANUF` needs USAGE on `DATAMART.SMART_MANUFACTURE` + SELECT on the table (pending 2026-12-18). The same table exists in ClickHouse (`datamart__smart_manufacture.detail_oee_15_minutes`), where a missing factory is `''` instead of NULL — the queries filter with `COALESCE(FACTORY_ID, '') <> ''`, which works on both. Seen in ClickHouse YTD 2026: J4 Performance averages 128%, pushing J4 OEE above 100% — source data, to check with the data owner.
 
 Connection managed via `lib/warehouse/snowflake.ts` using the `snowflake-sdk`. All queries use parameterized bindings (`?` placeholders) — never string concatenation for user-supplied values.
 

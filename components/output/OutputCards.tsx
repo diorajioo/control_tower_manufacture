@@ -124,8 +124,10 @@ export function OutputCountCard({ metric, skuCount, poCount, noData }: {
   );
 }
 
-export function OutputPieCard({ title, pickLabel, segments, noData, pickDim, pick, onPick, unit = "pcs" }: {
+export function OutputPieCard({ title, pickLabel, segments, noData, loading = false, pickDim, pick, onPick, unit = "pcs" }: {
   title: string;
+  /** Fetch running: pulse placeholder before the first data, never "No data" */
+  loading?: boolean;
   unit?: "pcs" | "kg";
   /** Short name for the filter chip, e.g. "Plant" */
   pickLabel: string;
@@ -148,7 +150,11 @@ export function OutputPieCard({ title, pickLabel, segments, noData, pickDim, pic
       <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: "0.06em", color: "#64748b", textTransform: "uppercase" }}>
         {title}
       </span>
-      {noData || total <= 0 ? (
+      {loading && (noData || total <= 0) ? (
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div className="animate-pulse" style={{ width: 90, height: 90, borderRadius: "50%", background: "#f3f4f6" }} aria-hidden />
+        </div>
+      ) : noData || total <= 0 ? (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "#98a2b3", fontSize: 11 }}>
           {t("empty_no_data")}
         </div>

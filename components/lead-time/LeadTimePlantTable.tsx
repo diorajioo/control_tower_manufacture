@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { refetchStyle } from "@/components/ui/Loading";
 import { Check, ChevronDown } from "lucide-react";
 import { ChartCard, EmptyState } from "@/components/lead-time/LeadTimeCharts";
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
@@ -176,6 +177,7 @@ export function LeadTimePlantTable({ data, activities = [], targetDays, loading,
         : `Each process cell = the share of gross lead time spent in that process ÷ POs. When processes run in parallel, the time goes to the one that started last, so a row's process cells add up to its Gross LT. Red = plant is above the network value for that column (darker = further above). On-time = POs with gross lead time ≤ ${targetDays} days.`}
       actions={actions}
       fadeKey={`${view}|${metric}|${unit}|${hidden.size}|${network?.poCount ?? 0}|${network?.gross ?? ""}`}
+      loading={loading}
     >
       {!network ? (
         <div style={{ height: 160 }}><EmptyState loading={loading} /></div>
@@ -185,7 +187,7 @@ export function LeadTimePlantTable({ data, activities = [], targetDays, loading,
           No process detail for this selection — reload the page or apply the filters again.
         </div>
       ) : (
-        <>
+        <div style={refetchStyle(loading)}>
           <div className="overflow-x-auto -mx-3 mt-2">
             <table className="w-full border-collapse">
               <thead>
@@ -257,7 +259,7 @@ export function LeadTimePlantTable({ data, activities = [], targetDays, loading,
             {plants.length} plants · {network.poCount.toLocaleString("en-US")} POs · Gross ({basisLabel}) and nett in {unit} per PO · On-time = gross ≤ {targetDays} days
             {view === "process" && hidden.size > 0 && ` · ${hidden.size} process${hidden.size > 1 ? "es" : ""} hidden`}
           </p>
-        </>
+        </div>
       )}
     </ChartCard>
   );

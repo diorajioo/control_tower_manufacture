@@ -1,6 +1,7 @@
 "use client";
 
 import { withBase } from "@/lib/basePath";
+import { dimsKey } from "@/lib/output/outputDims";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { Fade } from "@/components/ui/Fade";
@@ -64,7 +65,7 @@ export function OutputParetoChart({ filters, metric, pick, onPick }: {
       .catch(() => { setError(true); setItems([]); })
       .finally(() => setLoading(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.plant, filters.startDate, filters.endDate, filters.period, metric, dim, pick]);
+  }, [filters.plant, filters.startDate, filters.endDate, filters.period, dimsKey(filters.out), metric, dim, pick]);
 
   const cumMap  = useMemo(() => new Map(items.map((r) => [r.label, r.cumPct])), [items]);
   const opacMap = useMemo(
@@ -129,7 +130,7 @@ export function OutputParetoChart({ filters, metric, pick, onPick }: {
       ) : items.length === 0 ? (
         <div className="h-[300px] flex items-center justify-center text-[11px] text-[#98a2b3]">{emptyText}</div>
       ) : (
-        <Fade depKey={`${dim}|${metric}|${filters.plant}|${filters.startDate}|${filters.endDate}|${filters.period}|${pick?.dim}:${pick?.value}`}>
+        <Fade depKey={`${dimsKey(filters.out)}|${dim}|${metric}|${filters.plant}|${filters.startDate}|${filters.endDate}|${filters.period}|${pick?.dim}:${pick?.value}`}>
           <div style={{ height: 300 }}>
             <ResponsiveBar<{ label: string; qty: number }>
               data={items.map((r) => ({ label: r.label, qty: r.qty }))}

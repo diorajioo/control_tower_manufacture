@@ -4,6 +4,23 @@ Derived from git log and conversation history. Most recent changes first.
 
 ---
 
+## 2026-12-18
+
+### Fixed
+- Lead Time page: Scope (PO Created / Released), Basis (Gross / Nett) and Unit (Days / Hours) are clickable again — the `frozen` prop from 9602df0 had disabled them; "freeze" meant sticky.
+- OEE shows no numbers because the Snowflake service user `WEB_CT_MANUF` has no access to `DATAMART.SMART_MANUFACTURE` (OEE stays on Snowflake by choice; grant requested). OEE queries now exclude blank factory rows with `COALESCE(FACTORY_ID, '') <> ''`; chat OEE uses `prodDate()` instead of `CONVERT_TIMEZONE`.
+- "Rate limit exceeded" on the Overview: the general `/api/*` limit (120/min) was counted per IP, so everyone behind one office / proxy IP shared it, and one Overview load (Strategic + Tactical, twice in dev) already sends dozens of calls. Now counted per signed-in user (IP only without a session), 300/min.
+- AI Summary no longer caches a summary written from a KPI response with failed queries (`_errors`) — it was showing "0 days / 0 pcs" for 5 hours. Cache keys `ai_summary_*_v9`.
+- Lead Time / Output sticky filter: content no longer shows between the Header and the filter card; the bar is now a white band under the Header.
+- Output page: the filter card now reloads every chart (the chart effects and `Fade` keys did not include the dims, and the FG trend route ignored them); the KPI cards and plant bar follow it too.
+
+### Added
+- Lead Time and Output filter cards stay at the top while scrolling (`components/ui/StickyFilterBar.tsx`).
+- Output filter card: Finished Goods / Bulk toggle moved into the card; fields No. PO · Activity · Line category · Line · SKU group · SKU · Variant (as on Lead Time) + Brand · Material form. Activity / Line category = FG via the PO's lead time rows; locked on Bulk. Caches `output-options-v2`, `trends-by-*-v16`, `kpi-by-*-v24` (OEE source change).
+- Loading states on every page (`components/ui/Loading.tsx`): first load = skeleton + spinner, refetch = old content at 45% + spinner, never "No data" while loading; filter dropdowns say "Loading options…" instead of "No match".
+
+---
+
 ## 2026-12-17
 
 ### Added

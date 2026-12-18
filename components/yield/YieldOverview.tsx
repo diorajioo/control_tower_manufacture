@@ -62,7 +62,7 @@ export function YieldOverview({ up, dn, upLoading, dnLoading, grain, onGrain, on
 
   // All = one column (upstream + downstream loss) and one line (total loss ÷ upstream consumption, end to end)
   const trendSeries = stageTrendSeries(up, dn, stageView);
-  const ai = useYieldAI("overview", up, dn);
+  const ai = useYieldAI("overview", up, dn, loading);
   const ids = YIELD_CARD_IDS.overview;
 
   return (

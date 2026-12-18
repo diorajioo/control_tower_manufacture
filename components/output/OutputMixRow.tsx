@@ -9,6 +9,7 @@
 // its tiles and dims the others, the SKU table follows any pick.
 
 import { withBase } from "@/lib/basePath";
+import { dimsKey } from "@/lib/output/outputDims";
 import { useEffect, useMemo, useState } from "react";
 import { ResponsiveTreeMapHtml, type NodeProps } from "@nivo/treemap";
 import { Fade } from "@/components/ui/Fade";
@@ -113,7 +114,7 @@ export function OutputMixRow({ filters, metric, pick, onPick, hideSku }: {
       .then(([g, k]) => { setGroups(g.groups ?? []); setSkus(k.skus ?? []); })
       .catch(() => { setError(true); setGroups([]); setSkus([]); })
       .finally(() => setLoading(false));
-  }, [filters.plant, filters.startDate, filters.endDate, filters.period, metric, dim, pick]);
+  }, [filters.plant, filters.startDate, filters.endDate, filters.period, dimsKey(filters.out), metric, dim, pick]);
 
   const { tiles, coverage } = useMemo(() => {
     const valid = groups.filter((g) => g.qtyReal > 0);
@@ -151,7 +152,7 @@ export function OutputMixRow({ filters, metric, pick, onPick, hideSku }: {
         ) : tiles.length === 0 ? (
           <div style={EMPTY}>{emptyText}</div>
         ) : (
-          <Fade depKey={`${metric}|${dim}|${filters.plant}|${filters.startDate}|${filters.endDate}|${filters.period}|${pick && pick.dim !== dim ? `${pick.dim}:${pick.value}` : ""}`}>
+          <Fade depKey={`${dimsKey(filters.out)}|${metric}|${dim}|${filters.plant}|${filters.startDate}|${filters.endDate}|${filters.period}|${pick && pick.dim !== dim ? `${pick.dim}:${pick.value}` : ""}`}>
             <div style={{ position: "relative", flex: 1, minHeight: 200, margin: "0 13px 13px" }}>
               <div style={{ position: "absolute", inset: 0 }}>
                 <ResponsiveTreeMapHtml<Tile>

@@ -1,6 +1,7 @@
 "use client";
 
 import { withBase } from "@/lib/basePath";
+import { dimsKey } from "@/lib/output/outputDims";
 import { useRef, useState, useEffect } from "react";
 import { Fade } from "@/components/ui/Fade";
 import { outputParams, priorYearParams, pickOpacity, type OutputPick } from "@/components/output/outputPick";
@@ -129,7 +130,7 @@ export function TacticalOutputTrendChart({ filters, metric, pick, onPick }: {
       .then(([cur, prev]) => { setRawData(cur); setPrevData(prev); })
       .catch(() => { setRawData([]); setPrevData([]); })
       .finally(() => setLoading(false));
-  }, [filters.plant, filters.startDate, filters.endDate, filters.period, metric, grain, pick, yoy]);
+  }, [filters.plant, filters.startDate, filters.endDate, filters.period, dimsKey(filters.out), metric, grain, pick, yoy]);
 
   const showYoy = yoy === "yoy";
   const prevByKey = new Map(prevData.map((p) => [bucketKey(p.date, grain, 1), p.value]));
@@ -176,7 +177,7 @@ export function TacticalOutputTrendChart({ filters, metric, pick, onPick }: {
           <p style={{ fontSize: 11, color: "#98a2b3" }}>{t("output_trend_no_data")}</p>
         </div>
       ) : (
-        <Fade depKey={`${metric}|${grain}|${yoy}|${filters.plant}|${filters.startDate}|${filters.endDate}|${pick?.dim === "bucket" ? "" : `${pick?.dim}:${pick?.value}`}`}>
+        <Fade depKey={`${dimsKey(filters.out)}|${metric}|${grain}|${yoy}|${filters.plant}|${filters.startDate}|${filters.endDate}|${pick?.dim === "bucket" ? "" : `${pick?.dim}:${pick?.value}`}`}>
           <div ref={plotRef} style={{ height: 240 }} className="[&_svg_rect]:cursor-pointer">
             <ResponsiveBar<OutputBarDatum>
               data={barData}

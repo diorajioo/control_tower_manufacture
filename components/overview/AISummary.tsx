@@ -1,6 +1,7 @@
 "use client";
 
 import { withBase } from "@/lib/basePath";
+import { refetchStyle } from "@/components/ui/Loading";
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw, AlertCircle } from "lucide-react";
 import { highlightKpi, isKpiHighlightId, KPI_TRIGGER_ATTR } from "@/components/kpi-cards/KpiHighlight";
@@ -134,16 +135,18 @@ interface AISummaryProps {
     dataLevel: string;
   };
   ready: boolean;
+  /** KPI fetch running (first load / filter change): skeleton, or the previous summary dimmed */
+  dataLoading?: boolean;
 }
 
 // "_v7": Output cites both Released FG (pcs) and Bulk (kg). "_v6": [[CARDS]] one-liners state a cause.
-const CACHE_TEXT = "ai_summary_text_v8";
-const CACHE_TIME = "ai_summary_time_v8";
+const CACHE_TEXT = "ai_summary_text_v9";
+const CACHE_TIME = "ai_summary_time_v9";
 // Filters the cached summary was generated for — a different plant/period regenerates it.
-const CACHE_KEY  = "ai_summary_key_v8";
+const CACHE_KEY  = "ai_summary_key_v9";
 const TTL_MS    = 5 * 60 * 60 * 1000; // 5 hours
 
-export function AISummary({ kpi, filters, ready }: AISummaryProps) {
+export function AISummary({ kpi, filters, ready, dataLoading = false }: AISummaryProps) {
   const filterKey = [filters.plant, filters.startDate, filters.endDate].join("|");
   const [summary, setSummary] = useState("");
   const [loading,   setLoading]   = useState(false);
@@ -221,7 +224,10 @@ export function AISummary({ kpi, filters, ready }: AISummaryProps) {
       const complete = accumRef.current.includes(SENTINEL);
       const clean    = accumRef.current.replace(SENTINEL, "").trim();
 
-      if (complete) {
+      // Never cache a summary written from a KPI response with failed queries — it would read "0 days / 0 pcs"
+      // for the whole TTL (user report 2026-12-18). Shown once, regenerated on the next load.
+      const dataFailed = Array.isArray((kpi as { _errors?: unknown[] })._errors) && ((kpi as { _errors?: unknown[] })._errors?.length ?? 0) > 0;
+      if (complete && !dataFailed) {
         localStorage.setItem(CACHE_TEXT, clean);
         localStorage.setItem(CACHE_TIME, String(Date.now()));
         localStorage.setItem(CACHE_KEY, filterKey);
@@ -255,6 +261,9 @@ export function AISummary({ kpi, filters, ready }: AISummaryProps) {
     : ageHours != null ? `${ageHours} hours ago`
     : null;
 
+  // KPI data still loading (first load or a filter change): skeleton, or the previous summary dimmed
+  const waiting = dataLoading;
+
   return (
     <div className="bg-[#1E4076] rounded-lg border border-[#1E4076] px-4 py-3">
       <div className="flex items-center gap-2">
@@ -263,14 +272,14 @@ export function AISummary({ kpi, filters, ready }: AISummaryProps) {
         </span>
 
         <div className="flex-1 min-w-0">
-          {(loading && !summary) && (
+          {((loading || waiting) && !summary) && (
             <div className="flex gap-1.5 items-center">
               <div className="h-2 bg-white/20 rounded-full w-48 animate-pulse" />
               <div className="h-2 bg-white/20 rounded-full w-32 animate-pulse" />
             </div>
           )}
           {(summary || loading) && (
-            <p className="text-[13px] text-white leading-relaxed">
+            <p className="text-[13px] text-white leading-relaxed" style={refetchStyle(waiting)}>
               <SummaryText text={paragraphOf(summary)} />
               {loading && <span className="inline-block w-0.5 h-3 bg-white ml-0.5 animate-pulse align-middle" />}
               {truncated && !loading && (
@@ -287,7 +296,7 @@ export function AISummary({ kpi, filters, ready }: AISummaryProps) {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {ageLabel && !loading && !error && (
+          {ageLabel && !loading && !waiting && !error && (
             <span className="text-[10px] text-white/60 shrink-0">{ageLabel}</span>
           )}
           <button

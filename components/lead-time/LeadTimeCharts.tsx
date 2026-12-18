@@ -1,8 +1,9 @@
 "use client";
 
 import { withBase } from "@/lib/basePath";
+import { Spinner, refetchStyle } from "@/components/ui/Loading";
 import { prodToday, prodYearStart } from "@/lib/kpi/productionDay";
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { dimsKey, dimsToParams, type LtDims } from "@/lib/lead-time/leadTimeFilters";
 import { ResponsiveScatterPlotCanvas } from "@nivo/scatterplot";
 import { Info } from "lucide-react";
@@ -36,8 +37,10 @@ const scatterTheme = {
   },
 };
 
-export function ChartCard({ title, subtitle, info, actions, fadeKey, children }: {
+export function ChartCard({ title, subtitle, info, actions, fadeKey, loading = false, children }: {
   title: string; subtitle: string; info?: string; actions?: React.ReactNode;
+  /** Data is (re)loading → spinner after the title (the caller dims old content with refetchStyle) */
+  loading?: boolean;
   /** Content fades in when this changes (view toggle, unit, new data); default = every new content */
   fadeKey?: unknown;
   children: React.ReactNode;
@@ -58,6 +61,7 @@ export function ChartCard({ title, subtitle, info, actions, fadeKey, children }:
             </span>
           </span>
         )}
+        {loading && <Spinner />}
       </div>
       <p className="text-[11px] text-slate-400 mt-1 mb-2">{subtitle}</p>
       <Fade depKey={fadeKey ?? children}>
@@ -69,8 +73,8 @@ export function ChartCard({ title, subtitle, info, actions, fadeKey, children }:
 
 export function EmptyState({ loading }: { loading: boolean }) {
   return (
-    <div className="h-full flex items-center justify-center text-[11px] text-slate-400">
-      {loading ? "Loading data…" : "No data for the selected filters"}
+    <div className="h-full flex items-center justify-center gap-2 text-[11px] text-slate-400">
+      {loading ? <><Spinner />Loading data…</> : "No data for the selected filters"}
     </div>
   );
 }
@@ -106,6 +110,7 @@ function useScatterData(filters: ScatterFilters, dim: ScatterDim) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     const params = new URLSearchParams({
       plant:     filters.plant     ?? "All Plant",
@@ -120,8 +125,9 @@ function useScatterData(filters: ScatterFilters, dim: ScatterDim) {
 
     fetch(withBase(`/api/lead-time/scatter?${params}`))
       .then((r) => r.json())
-      .then((rows: ScatterPoint[]) => { setData(rows); setLoading(false); })
-      .catch(() => { setData([]); setLoading(false); });
+      .then((rows: ScatterPoint[]) => { if (!cancelled) { setData(Array.isArray(rows) ? rows : []); setLoading(false); } })
+      .catch(() => { if (!cancelled) { setData([]); setLoading(false); } });
+    return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.plant, filters.startDate, filters.endDate, filters.period, filters.scope, filters.metric, filters.refreshKey, dim, dimsKey(filters.lt)]);
 
@@ -132,24 +138,9 @@ export function LeadTimeSkuScatter({ filters }: { filters?: ScatterFilters }) {
   const [dim, setDim] = useState<ScatterDim>("sku");
   const { data, loading } = useScatterData(filters ?? {}, dim);
 
-  // Fade: keep previously rendered points visible while new data loads.
-  // `displayed` holds the last successful dataset; opacity drops to 0 on load
-  // and snaps back when data arrives, giving a seamless cross-fade effect.
-  const [displayed, setDisplayed] = useState<ScatterPoint[]>([]);
-  const [visible, setVisible] = useState(true);
-  const fadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (loading) {
-      // Start fade-out after a short delay so instant loads don't flicker
-      fadeTimer.current = setTimeout(() => setVisible(false), 80);
-    } else {
-      if (fadeTimer.current) clearTimeout(fadeTimer.current);
-      setDisplayed(data ?? []);
-      setVisible(true);
-    }
-    return () => { if (fadeTimer.current) clearTimeout(fadeTimer.current); };
-  }, [loading, data]);
+  // Refetch: useScatterData keeps the last loaded points until the new ones arrive; they stay on screen at 45%
+  // (refetchStyle) with a spinner by the title — never a blank plot while loading.
+  const displayed = data ?? [];
 
   const points = useMemo(
     () => displayed.map((s) => ({ x: s.poCount, y: s.days, label: s.label })),
@@ -167,6 +158,7 @@ export function LeadTimeSkuScatter({ filters }: { filters?: ScatterFilters }) {
       <div className="flex items-start justify-between gap-3 mb-1">
         <div className="flex items-center gap-1.5 min-w-0">
           <h3 className="text-[11.5px] font-bold text-slate-500 uppercase tracking-[0.08em] leading-none whitespace-nowrap">Lead time and PO count</h3>
+          {loading && <Spinner />}
           <span className="group relative flex cursor-help shrink-0" tabIndex={0} aria-label={info}>
             <Info size={13} className="text-slate-300 group-hover:text-slate-500 group-focus:text-slate-500 transition-colors" strokeWidth={1.75} />
             <span
@@ -190,14 +182,8 @@ export function LeadTimeSkuScatter({ filters }: { filters?: ScatterFilters }) {
         Each dot is one {dimLabel}{points.length ? ` · ${points.length.toLocaleString("en-US")} items` : ""}.{dim === "sku" ? " SKUs with 100+ POs are excluded." : ""}
       </p>
 
-      {/* Chart with opacity fade between dimensions */}
-      <div
-        style={{
-          height: 262,
-          opacity: visible ? 1 : 0,
-          transition: "opacity 0.18s ease",
-        }}
-      >
+      {/* Old points dimmed while the next set loads */}
+      <div style={{ height: 262, ...refetchStyle(loading && points.length > 0) }}>
         {points.length === 0 && !loading ? (
           <EmptyState loading={false} />
         ) : points.length === 0 ? (

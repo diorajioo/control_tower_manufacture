@@ -35,15 +35,13 @@ const ALL_LABEL: Record<keyof LtDims, string> = {
 };
 const WIDTH: Record<keyof LtDims, number> = { po: 128, activity: 150, lineCategory: 150, line: 150, skuGroup: 160, sku: 170, variant: 150 };
 
-export function LeadTimeFilterCard({ base, scope, onScope, basis, onBasis, unit, onUnit, dims, onDims, frozen = false }: {
+export function LeadTimeFilterCard({ base, scope, onScope, basis, onBasis, unit, onUnit, dims, onDims }: {
   /** period / plant from the Header — the dropdown lists follow them */
   base: { plant: string; startDate: string; endDate: string; period?: string };
   scope: LtScope; onScope: (v: LtScope) => void;
   basis: LtBasis; onBasis: (v: LtBasis) => void;
   unit: LtUnit; onUnit: (v: LtUnit) => void;
   dims: LtDims; onDims: (d: LtDims) => void;
-  /** When true, Scope / Basis / Unit are shown but non-interactive (the PO-level dims still work). */
-  frozen?: boolean;
 }) {
   const { t, lang } = useT();
   const [options, setOptions] = useState<Options | null>(null);
@@ -65,8 +63,8 @@ export function LeadTimeFilterCard({ base, scope, onScope, basis, onBasis, unit,
   }).length;
 
   return (
-    <div className="rounded-lg border border-[#EBEBEB] bg-white px-3 py-2.5 flex items-end gap-2.5 flex-wrap">
-      <div className={`flex items-end gap-2.5${frozen ? " pointer-events-none select-none opacity-40" : ""}`}>
+    <div className="flex items-end gap-2.5 flex-wrap">
+      <div className="flex items-end gap-2.5">
         <div className="shrink-0">
           <span className={FIELD_LABEL}>{t("filter_scope")}</span>
           <SegmentedToggle<LtScope> ariaLabel="Lead time start"

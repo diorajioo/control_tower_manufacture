@@ -74,9 +74,9 @@ function validateDate(d?: string): string | undefined {
 
 ### Rate limiting — **Implemented** (`middleware.ts`)
 
-- `/api/chat`: 30 req/menit per IP (Groq + Snowflake cost protection)
-- `/api/dashboard/summary`: 10 req/menit per IP
-- `/api/*` lainnya: 120 req/menit per IP (kecuali `/api/auth/*` — login SSO tidak pernah kena limit)
+- `/api/chat`: 30 req/menit per user (Groq + Snowflake cost protection)
+- `/api/dashboard/summary`: 10 req/menit per user
+- `/api/*` lainnya: 300 req/menit per user yang login (per IP kalau belum login; kecuali `/api/auth/*` — login SSO tidak pernah kena limit). Sejak 2026-12-18 dihitung per user: di belakang NAT kantor / ingress Poros banyak orang berbagi satu IP.
 - `/api/debug/*` diblokir sepenuhnya di `NODE_ENV=production`
 
 ### Response headers — **Implemented** (`next.config.mjs`)

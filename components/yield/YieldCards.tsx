@@ -1,6 +1,7 @@
 "use client";
 
 import { RegularKPICard } from "@/components/kpi-cards/RegularKPICard";
+import { Spinner, refetchStyle } from "@/components/ui/Loading";
 import { TKpiCard } from "@/components/tactical/TacticalCards";
 import { BULK_LOSS_TARGET_PCT, bulkLossStatus } from "@/lib/kpi/alerts";
 import { useWeight, type RateParts } from "@/components/yield/useYield";
@@ -14,6 +15,16 @@ const relChange = (cur: number | null | undefined, prev: number | null | undefin
 
 function CardSkeleton({ tall }: { tall?: boolean }) {
   return <div className={`rounded-lg border border-[#EBEBEB] bg-white animate-pulse ${tall ? "h-[188px]" : "h-[132px]"}`} />;
+}
+
+/** Refetch: the card keeps its old values at 45% with a spinner top-right (components/ui/Loading.tsx). */
+function Refetching({ loading, children }: { loading: boolean; children: React.ReactNode }) {
+  return (
+    <div className="relative grid">
+      <div className="grid" style={refetchStyle(loading)}>{children}</div>
+      {loading && <Spinner className="absolute top-5 right-4" />}
+    </div>
+  );
 }
 
 /** Weekly loss + consumption (weight and value) — the sparkline of a rate card */
@@ -35,6 +46,7 @@ export function LossRateCard({ label, info, totals, prev, spark, footerRight, lo
     lossKg: spark!.lossKg[i], inKg: spark!.inKg[i] ?? 0, lossIdr: spark!.lossIdr?.[i], inIdr: spark!.inIdr?.[i],
   }) ?? 0).toFixed(2)));
   return (
+    <Refetching loading={loading}>
     <RegularKPICard
       label={label}
       info={info}
@@ -52,6 +64,7 @@ export function LossRateCard({ label, info, totals, prev, spark, footerRight, lo
       insightId={insightId}
       noData={!totals || rate == null}
     />
+    </Refetching>
   );
 }
 
@@ -69,6 +82,7 @@ export function LossWeightCard({ label, info, valueKg, prevKg, valueIdr, prevIdr
   const cur = w.isIdr ? valueIdr : valueKg, prev = w.isIdr ? prevIdr : prevKg;
   const spark = (sparkKg ?? []).map((kg, i) => w.lossVal(kg, sparkIdr?.[i] ?? 0));
   return (
+    <Refetching loading={loading}>
     <RegularKPICard
       label={label}
       info={info}
@@ -85,6 +99,7 @@ export function LossWeightCard({ label, info, valueKg, prevKg, valueIdr, prevIdr
       insightId={insightId}
       noData={valueKg == null}
     />
+    </Refetching>
   );
 }
 
@@ -95,6 +110,7 @@ export function FigureCard({ label, value, unit, cur, prev, lossLike = false, fo
 }) {
   if (loading && cur == null) return <CardSkeleton />;
   return (
+    <Refetching loading={loading}>
     <TKpiCard
       label={label}
       value={cur == null ? null : value}
@@ -108,5 +124,6 @@ export function FigureCard({ label, value, unit, cur, prev, lossLike = false, fo
       subLabel={cur != null && relChange(cur, prev) == null ? "No prior period data" : undefined}
       noData={cur == null}
     />
+    </Refetching>
   );
 }

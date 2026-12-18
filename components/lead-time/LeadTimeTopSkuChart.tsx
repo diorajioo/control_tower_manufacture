@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { refetchStyle } from "@/components/ui/Loading";
 import { ResponsiveBar, type BarCustomLayerProps, type BarDatum } from "@nivo/bar";
 import { ChartCard, EmptyState, type LeadTimeChartData } from "@/components/lead-time/LeadTimeCharts";
 import { Fade } from "@/components/ui/Fade";
@@ -125,9 +126,10 @@ export function LeadTimeTopSkuChart({ data, loading }: { data: LeadTimeChartData
           ariaLabel="Chart view"
         />
       }
+      loading={loading}
     >
       <Fade depKey={data?.topSkus?.[0]?.avg}>
-      <div style={{ height: 300 }} className={isRange ? undefined : "[&_rect]:cursor-pointer"}>
+      <div style={{ height: 300, ...refetchStyle(loading && rows.length > 0) }} className={isRange ? undefined : "[&_rect]:cursor-pointer"}>
         {rows.length === 0 ? (
           <EmptyState loading={loading} />
         ) : (
@@ -201,7 +203,7 @@ export function LeadTimeTopSkuChart({ data, loading }: { data: LeadTimeChartData
       </Fade>
 
       {/* Legend + insight pinned to bottom so footer aligns with sibling cards in grid layouts */}
-      <div className="mt-auto">
+      <div className="mt-auto" style={refetchStyle(loading && rows.length > 0)}>
         {rows.length > 0 && (
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 mt-1">
             {isRange ? (

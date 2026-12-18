@@ -3,6 +3,7 @@ import { executeQuery, executeSnowflakeQuery } from "@/lib/db";
 import { prodDate } from "@/lib/kpi/productionDay";
 import { LEAD_TIME_START_SQL, LEAD_TIME_TARGET_DAYS, NDC_RECEIVED_AT_SQL } from "@/lib/lead-time/leadTimeDefinition";
 import type { OutputSel } from "@/lib/output/outputSel";
+import type { OutputDims } from "@/lib/output/outputDims";
 import { bulkRows, fgRows } from "./outputRows";
 import { E2E_ROW_SQL, E2E_VALID_SQL } from "./productivity";
 import { LT_TABLE, ltBinds, ltWhere, outputPlantWhere, periodDateWhere, plantBinds, plantWhere, type QueryFilters, type TrendGrain, truncUnit } from "./shared";
@@ -15,7 +16,7 @@ function _oeeFactoryWhere(plant?: string): { sql: string; binds: unknown[] } {
   return fid ? { sql: "AND FACTORY_ID = ?", binds: [fid] } : { sql: "", binds: [] };
 }
 
-// OEE weekly series → sparklines in dashboard cards. Snowflake-only (DETAIL_OEE_15_MINUTES).
+// OEE weekly series → sparklines in dashboard cards. Snowflake-only by choice (DETAIL_OEE_15_MINUTES; OEE reads Snowflake — user rule 2026-12-18).
 export async function getOEEWeekly(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("START_TIMESTAMP", filters.period, filters.startDate, filters.endDate);
   const { sql: plantSql, binds: plantBindsArr } = _oeeFactoryWhere(filters.plant);
@@ -26,7 +27,7 @@ export async function getOEEWeekly(filters: QueryFilters) {
     FROM DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES
     WHERE ${datePred}
       AND OEE_SCORE_VALUE > 0
-      AND FACTORY_ID IS NOT NULL
+      AND COALESCE(FACTORY_ID, '') <> ''  -- ClickHouse stores a missing factory as '', Snowflake as NULL
       ${plantSql}
     GROUP BY 1
     ORDER BY 1
@@ -178,7 +179,7 @@ function outputTrendByPlant(src: { sql: string; binds: unknown[] }, qty: string,
 }
 
 export async function getTrendKPIByPlant(
-  filters: QueryFilters & { kpiType?: string; grain?: TrendGrain; outputSel?: OutputSel | null }
+  filters: QueryFilters & { kpiType?: string; grain?: TrendGrain; outputSel?: OutputSel | null; outputDims?: OutputDims }
 ) {
   const { startDate, endDate, plant, kpiType = "leadtime" } = filters;
   const unit = truncUnit(filters.grain); // WEEK column = start of the week or month
@@ -268,10 +269,10 @@ export async function getTrendKPIByPlant(
     case "output":
       // Released FG pcs per week / month from the FG datamart (CORRECTION_DATE) — the same rows as the Output card
       // and every Tactical FG chart. By plant = the form's plant (outputTrendByPlant).
-      return outputTrendByPlant(fgRows({ plant, startDate, endDate }, filters.outputSel), "QUANTITY", unit);
+      return outputTrendByPlant(fgRows({ plant, startDate, endDate }, filters.outputSel, filters.outputDims), "QUANTITY", unit);
 
     case "oee": {
-      // Real OEE from DETAIL_OEE_15_MINUTES (AUK IoT) — Snowflake-only
+      // Real OEE from DETAIL_OEE_15_MINUTES (AUK IoT) — Snowflake-only by choice (user rule 2026-12-18)
       const { sql: oeeDatePred, binds: oeeDateBinds } = periodDateWhere("START_TIMESTAMP", undefined, startDate, endDate);
       const oeeFactoryId = plant && plant !== "All Plant" ? _PLANT_TO_FACTORY[plant] : null;
       const oeePlantSql  = oeeFactoryId ? "AND FACTORY_ID = ?" : "";
@@ -285,7 +286,7 @@ export async function getTrendKPIByPlant(
         FROM DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES
         WHERE ${oeeDatePred}
           AND OEE_SCORE_VALUE > 0
-          AND FACTORY_ID IS NOT NULL
+          AND COALESCE(FACTORY_ID, '') <> ''  -- ClickHouse stores a missing factory as '', Snowflake as NULL
           ${oeePlantSql}
         GROUP BY GROUPING SETS ((DATE_TRUNC('${unit}', ${prodDate("START_TIMESTAMP")}::DATE), FACTORY_ID),
                                 (DATE_TRUNC('${unit}', ${prodDate("START_TIMESTAMP")}::DATE)))

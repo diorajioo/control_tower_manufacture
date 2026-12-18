@@ -1,6 +1,7 @@
 "use client";
 
 import { withBase } from "@/lib/basePath";
+import { Spinner, refetchStyle } from "@/components/ui/Loading";
 import { prodToday, prodYearStart } from "@/lib/kpi/productionDay";
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
@@ -8,7 +9,6 @@ import { useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { FloatingChat } from "@/components/chat/FloatingChat";
-import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { trackFilterApplied, trackReportViewed } from "@/lib/analytics/events";
 import { OutputFGCard, OutputCountCard } from "@/components/output/OutputCards";
 import { TacticalOutputTrendChart } from "@/components/output/OutputTrendChart";
@@ -21,7 +21,12 @@ import { OutputParetoChart } from "@/components/output/OutputParetoChart";
 import { OutputPlantBar } from "@/components/output/OutputPlantBar";
 import { OutputPoTable } from "@/components/output/OutputPoTable";
 import { OutputFilterCard } from "@/components/output/OutputFilterCard";
+import { StickyFilterBar } from "@/components/ui/StickyFilterBar";
 import { type OutputDims } from "@/lib/output/outputDims";
+
+// Product attributes shared by FG and Bulk rows; PO, SKU, line, activity, line category and SKU group are not
+// (different POs, codes and lines), so those are dropped when the FG / Bulk toggle changes.
+const sharedDims = (d: OutputDims): OutputDims => ({ variant: d.variant, brand: d.brand, form: d.form });
 
 type BaseFilters = { plant: string; startDate: string; endDate: string; period: string };
 
@@ -31,6 +36,16 @@ const DEFAULT_FILTERS: BaseFilters = {
   endDate:   prodToday(),
   period:    "YTD",
 };
+
+/** KPI card refetch: old values stay at 45% with a spinner in the top-right corner (components/ui/Loading.tsx). */
+function Refetching({ loading, children }: { loading: boolean; children: React.ReactNode }) {
+  return (
+    <div className="relative grid">
+      <div className="grid" style={refetchStyle(loading)}>{children}</div>
+      {loading && <Spinner className="absolute top-[13px] right-[13px]" />}
+    </div>
+  );
+}
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
@@ -57,8 +72,9 @@ export default function OutputPage() {
   const [dims,   setDims]     = useState<OutputDims>({});
   const onPick = useCallback((p: OutputPick) => setPick((cur) => togglePick(cur, p)), []);
 
-  // Clear pick and dims when header filters or metric change; Esc also clears pick
-  useEffect(() => { setPick(null); setDims({}); }, [filters.plant, filters.startDate, filters.endDate, filters.period, metric]);
+  // Clear pick and dims when header filters change; the FG / Bulk toggle keeps the shared dims; Esc also clears pick
+  useEffect(() => { setPick(null); setDims({}); }, [filters.plant, filters.startDate, filters.endDate, filters.period]);
+  useEffect(() => { setPick(null); setDims((d) => sharedDims(d)); }, [metric]);
   useEffect(() => {
     if (!pick) return;
     const h = (e: KeyboardEvent) => { if (e.key === "Escape") setPick(null); };
@@ -79,16 +95,18 @@ export default function OutputPage() {
     if (status === "authenticated") trackReportViewed("output");
   }, [status]);
 
-  // KPI summary cards: always fetch both FG and Bulk totals (not filtered by pick)
-  const fgStats   = useOutputStats(filters, "fg",   null, []);
-  const bulkStats = useOutputStats(filters, "bulk", null, []);
-  // Per-plant bar: follows the FG/Bulk toggle + pick; the bar itself owns "plant" picks so it stays full
-  const plantStats = useOutputStats(filters, metric, pick, "plant");
-  const [plantYoy, setPlantYoy] = useState<"off" | "yoy">("off");
-  const plantPrev = useOutputStats(filters, metric, pick, "plant", { priorYear: true, enabled: plantYoy === "yoy" });
-
   // Carry dims into tf so outputParams() propagates them to every Output chart fetch automatically
   const tf: TacticalFilters = { ...filters, out: dims };
+  // The other metric's cards only get the dims both datamarts share (its POs / SKUs / lines differ)
+  const tfOther: TacticalFilters = { ...filters, out: sharedDims(dims) };
+
+  // KPI summary cards: always both FG and Bulk totals (filter card yes, pick no)
+  const fgStats   = useOutputStats(metric === "fg" ? tf : tfOther, "fg",   null, []);
+  const bulkStats = useOutputStats(metric === "bulk" ? tf : tfOther, "bulk", null, []);
+  // Per-plant bar: follows the FG/Bulk toggle + pick; the bar itself owns "plant" picks so it stays full
+  const plantStats = useOutputStats(tf, metric, pick, "plant");
+  const [plantYoy, setPlantYoy] = useState<"off" | "yoy">("off");
+  const plantPrev = useOutputStats(tf, metric, pick, "plant", { priorYear: true, enabled: plantYoy === "yoy" });
 
   if (status === "loading") {
     return (
@@ -131,12 +149,15 @@ export default function OutputPage() {
 
         <main className="flex-1 overflow-y-auto min-h-0 px-5 py-4 flex flex-col gap-4">
 
-          <OutputFilterCard
-            base={filters}
-            metric={metric}
-            dims={dims}
-            onDims={setDims}
-          />
+          <StickyFilterBar>
+            <OutputFilterCard
+              base={filters}
+              metric={metric}
+              onMetric={(m) => { setMetric(m); trackFilterApplied("output", "apply", { metric: m }); }}
+              dims={dims}
+              onDims={setDims}
+            />
+          </StickyFilterBar>
 
           {/* ── 4 KPI summary cards (always both FG and Bulk, no pick influence) ── */}
           <div className="grid grid-cols-4 gap-3">
@@ -146,45 +167,47 @@ export default function OutputPage() {
               ))
             ) : (
               <>
-                <OutputFGCard
-                  metric="fg"
-                  qty={fgStats.data?.total ?? 0}
-                  trend={fgStats.data?.trend ?? null}
-                  theoretical={null}
-                  noData={!fgStats.data}
-                />
-                <OutputFGCard
-                  metric="bulk"
-                  qty={bulkStats.data?.total ?? 0}
-                  trend={bulkStats.data?.trend ?? null}
-                  theoretical={bulkStats.data?.theoretical}
-                  noData={!bulkStats.data}
-                />
-                <OutputCountCard
-                  metric="fg"
-                  skuCount={fgStats.data?.skuCount}
-                  poCount={fgStats.data?.poCount}
-                  noData={!fgStats.data}
-                />
-                <OutputCountCard
-                  metric="bulk"
-                  skuCount={bulkStats.data?.skuCount}
-                  poCount={bulkStats.data?.poCount}
-                  noData={!bulkStats.data}
-                />
+                <Refetching loading={fgStats.loading}>
+                  <OutputFGCard
+                    metric="fg"
+                    qty={fgStats.data?.total ?? 0}
+                    trend={fgStats.data?.trend ?? null}
+                    theoretical={null}
+                    noData={!fgStats.data}
+                  />
+                </Refetching>
+                <Refetching loading={bulkStats.loading}>
+                  <OutputFGCard
+                    metric="bulk"
+                    qty={bulkStats.data?.total ?? 0}
+                    trend={bulkStats.data?.trend ?? null}
+                    theoretical={bulkStats.data?.theoretical}
+                    noData={!bulkStats.data}
+                  />
+                </Refetching>
+                <Refetching loading={fgStats.loading}>
+                  <OutputCountCard
+                    metric="fg"
+                    skuCount={fgStats.data?.skuCount}
+                    poCount={fgStats.data?.poCount}
+                    noData={!fgStats.data}
+                  />
+                </Refetching>
+                <Refetching loading={bulkStats.loading}>
+                  <OutputCountCard
+                    metric="bulk"
+                    skuCount={bulkStats.data?.skuCount}
+                    poCount={bulkStats.data?.poCount}
+                    noData={!bulkStats.data}
+                  />
+                </Refetching>
               </>
             )}
           </div>
 
-          {/* ── FG / Bulk toggle + active pick chip ───────────────────────────── */}
+          {/* ── Active pick chip (FG / Bulk toggle lives in the filter card) ─────── */}
+          {pick && (
           <div className="flex items-center gap-3 flex-wrap">
-            <SegmentedToggle<"fg" | "bulk">
-              ariaLabel="Output metric"
-              options={[{ key: "fg", label: "Finished Goods" }, { key: "bulk", label: "Bulk" }]}
-              value={metric}
-              onChange={setMetric}
-            />
-            {pick && (
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#C3CEE3] bg-[#EEF4FB] pl-2.5 pr-1 py-0.5 text-[11px] text-[#16305C]"
                 style={{ fontFamily: "Lato, sans-serif" }}
@@ -201,8 +224,8 @@ export default function OutputPage() {
                   ×
                 </button>
               </span>
-            )}
           </div>
+          )}
 
           {/* ── Trend chart · per-plant horizontal bar ────────────────────────── */}
           <div className="grid grid-cols-[3fr_2fr] gap-4">
@@ -212,7 +235,7 @@ export default function OutputPage() {
               prev={plantYoy === "yoy" && !plantPrev.loading ? plantPrev.data?.byPlant ?? [] : null}
               yoy={plantYoy}
               onYoy={setPlantYoy}
-              loading={(plantStats.loading && !plantStats.data) || (plantYoy === "yoy" && plantPrev.loading)}
+              loading={plantStats.loading || (plantYoy === "yoy" && plantPrev.loading)}
               metric={metric}
               pick={pick}
               onPick={onPick}

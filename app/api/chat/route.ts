@@ -169,7 +169,7 @@ async function executeGetKpiData(args: {
         break;
       }
       case "oee": {
-        // Real OEE from DETAIL_OEE_15_MINUTES (AUK IoT) — Snowflake-only
+        // Real OEE from DETAIL_OEE_15_MINUTES (AUK IoT) — Snowflake-only by choice (user rule 2026-12-18); production day like every other query
         const OEE_FACTORY_MAP: Record<string, string> = { J1: "JTK1", J2: "JTK2", J4: "JTK4" };
         const oeeFid = plant ? OEE_FACTORY_MAP[plant] : null;
         rows = await executeSnowflakeQuery(`
@@ -180,9 +180,9 @@ async function executeGetKpiData(args: {
             AVG(PERFORMANCE_SCORE_VALUE)  * 100 AS PERFORMANCE_PCT,
             AVG(QUALITY_SCORE_VALUE)      * 100 AS QUALITY_PCT
           FROM DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES
-          WHERE CONVERT_TIMEZONE('Asia/Jakarta', START_TIMESTAMP)::DATE BETWEEN ? AND ?
+          WHERE ${prodDate("START_TIMESTAMP")} BETWEEN ? AND ?
             AND OEE_SCORE_VALUE > 0
-            AND FACTORY_ID IS NOT NULL
+            AND COALESCE(FACTORY_ID, '') <> ''  -- ClickHouse stores a missing factory as '', Snowflake as NULL
             ${oeeFid ? "AND FACTORY_ID = ?" : ""}
           GROUP BY FACTORY_ID
           ORDER BY OEE_PCT DESC

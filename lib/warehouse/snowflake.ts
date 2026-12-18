@@ -15,7 +15,7 @@ const TABLE_ALLOWLIST = new Set([
   "DATAMART.MANUFACTURE.DETAIL_UPSTREAM_BULK_LOSS",
   "DATAMART.MANUFACTURE.DETAIL_DOWNSTREAM_BULK_LOSS",
   "MIGRATION.INFORMATION_SCHEMA.COLUMNS",
-  // OEE — Snowflake-only (not yet ETL'd to ClickHouse); use executeSnowflakeQuery
+  // OEE (AUK IoT) — Snowflake-only by choice (user rule 2026-12-18), via executeSnowflakeQuery
   "DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES",
 ]);
 

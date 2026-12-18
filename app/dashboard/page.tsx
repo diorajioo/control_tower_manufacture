@@ -376,7 +376,7 @@ export default function DashboardPage() {
           {activeView === "strategic" && (<>
 
           {/* AI Summary and the KPI alert bar belong to Overview Strategic only; the chat is on every page */}
-          <AISummary kpi={kpi} filters={filters} ready={!loading && kpi !== null} />
+          <AISummary kpi={kpi} filters={filters} ready={!loading && kpi !== null} dataLoading={loading} />
 
           <AlertPanel
             alerts={visibleAlerts}
@@ -387,6 +387,7 @@ export default function DashboardPage() {
             endDate={filters.endDate}
             riskScores={riskScores}
             riskLoading={riskLoading}
+            loading={loading}
           />
 
           {/* ── Row 1: Lead Time · Output · E2E Productivity (3 per row, compact regular cards) ── */}
