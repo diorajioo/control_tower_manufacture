@@ -35,13 +35,15 @@ const ALL_LABEL: Record<keyof LtDims, string> = {
 };
 const WIDTH: Record<keyof LtDims, number> = { po: 128, activity: 150, lineCategory: 150, line: 150, skuGroup: 160, sku: 170, variant: 150 };
 
-export function LeadTimeFilterCard({ base, scope, onScope, basis, onBasis, unit, onUnit, dims, onDims }: {
+export function LeadTimeFilterCard({ base, scope, onScope, basis, onBasis, unit, onUnit, dims, onDims, frozen = false }: {
   /** period / plant from the Header — the dropdown lists follow them */
   base: { plant: string; startDate: string; endDate: string; period?: string };
   scope: LtScope; onScope: (v: LtScope) => void;
   basis: LtBasis; onBasis: (v: LtBasis) => void;
   unit: LtUnit; onUnit: (v: LtUnit) => void;
   dims: LtDims; onDims: (d: LtDims) => void;
+  /** When true, Scope / Basis / Unit are shown but non-interactive (the PO-level dims still work). */
+  frozen?: boolean;
 }) {
   const { t, lang } = useT();
   const [options, setOptions] = useState<Options | null>(null);
@@ -64,21 +66,23 @@ export function LeadTimeFilterCard({ base, scope, onScope, basis, onBasis, unit,
 
   return (
     <div className="rounded-lg border border-[#EBEBEB] bg-white px-3 py-2.5 flex items-end gap-2.5 flex-wrap">
-      <div className="shrink-0">
-        <span className={FIELD_LABEL}>{t("filter_scope")}</span>
-        <SegmentedToggle<LtScope> ariaLabel="Lead time start"
-          options={[{ key: "created", label: t("toggle_po_created") }, { key: "released", label: t("toggle_po_released") }]}
-          value={scope} onChange={onScope} />
+      <div className={`flex items-end gap-2.5${frozen ? " pointer-events-none select-none opacity-40" : ""}`}>
+        <div className="shrink-0">
+          <span className={FIELD_LABEL}>{t("filter_scope")}</span>
+          <SegmentedToggle<LtScope> ariaLabel="Lead time start"
+            options={[{ key: "created", label: t("toggle_po_created") }, { key: "released", label: t("toggle_po_released") }]}
+            value={scope} onChange={onScope} />
+        </div>
+        <div className="shrink-0">
+          <span className={FIELD_LABEL}>{t("filter_basis")}</span>
+          <SegmentedToggle<LtBasis> ariaLabel="Gross or nett"
+            options={[{ key: "gross", label: t("toggle_gross") }, { key: "nett", label: t("toggle_nett") }]}
+            value={basis} onChange={onBasis} />
+        </div>
+        <SelectField label={t("filter_unit")} value={unit} width={84}
+          options={[{ value: "days", label: t("toggle_days") }, { value: "hours", label: t("toggle_hours") }]}
+          onChange={(v) => onUnit(v as LtUnit)} />
       </div>
-      <div className="shrink-0">
-        <span className={FIELD_LABEL}>{t("filter_basis")}</span>
-        <SegmentedToggle<LtBasis> ariaLabel="Gross or nett"
-          options={[{ key: "gross", label: t("toggle_gross") }, { key: "nett", label: t("toggle_nett") }]}
-          value={basis} onChange={onBasis} />
-      </div>
-      <SelectField label={t("filter_unit")} value={unit} width={84}
-        options={[{ value: "days", label: t("toggle_days") }, { value: "hours", label: t("toggle_hours") }]}
-        onChange={(v) => onUnit(v as LtUnit)} />
 
       <div className="w-px self-stretch bg-slate-100 mx-0.5" />
 

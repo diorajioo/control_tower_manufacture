@@ -20,6 +20,8 @@ import { togglePick, type OutputPick } from "@/components/output/outputPick";
 import { OutputParetoChart } from "@/components/output/OutputParetoChart";
 import { OutputPlantBar } from "@/components/output/OutputPlantBar";
 import { OutputPoTable } from "@/components/output/OutputPoTable";
+import { OutputFilterCard } from "@/components/output/OutputFilterCard";
+import { type OutputDims } from "@/lib/output/outputDims";
 
 type BaseFilters = { plant: string; startDate: string; endDate: string; period: string };
 
@@ -52,10 +54,11 @@ export default function OutputPage() {
   const [plants, setPlants]   = useState<string[]>(["All Plant"]);
   const [metric, setMetric]   = useState<"fg" | "bulk">("fg");
   const [pick,   setPick]     = useState<OutputPick | null>(null);
+  const [dims,   setDims]     = useState<OutputDims>({});
   const onPick = useCallback((p: OutputPick) => setPick((cur) => togglePick(cur, p)), []);
 
-  // Clear pick when header filters or metric change; Esc also clears
-  useEffect(() => { setPick(null); }, [filters.plant, filters.startDate, filters.endDate, filters.period, metric]);
+  // Clear pick and dims when header filters or metric change; Esc also clears pick
+  useEffect(() => { setPick(null); setDims({}); }, [filters.plant, filters.startDate, filters.endDate, filters.period, metric]);
   useEffect(() => {
     if (!pick) return;
     const h = (e: KeyboardEvent) => { if (e.key === "Escape") setPick(null); };
@@ -84,7 +87,8 @@ export default function OutputPage() {
   const [plantYoy, setPlantYoy] = useState<"off" | "yoy">("off");
   const plantPrev = useOutputStats(filters, metric, pick, "plant", { priorYear: true, enabled: plantYoy === "yoy" });
 
-  const tf: TacticalFilters = filters;
+  // Carry dims into tf so outputParams() propagates them to every Output chart fetch automatically
+  const tf: TacticalFilters = { ...filters, out: dims };
 
   if (status === "loading") {
     return (
@@ -126,6 +130,13 @@ export default function OutputPage() {
         />
 
         <main className="flex-1 overflow-y-auto min-h-0 px-5 py-4 flex flex-col gap-4">
+
+          <OutputFilterCard
+            base={filters}
+            metric={metric}
+            dims={dims}
+            onDims={setDims}
+          />
 
           {/* ── 4 KPI summary cards (always both FG and Bulk, no pick influence) ── */}
           <div className="grid grid-cols-4 gap-3">

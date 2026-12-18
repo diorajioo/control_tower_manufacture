@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/auth";
 import { getOutputByLine, getBulkOutputByLine } from "@/lib/queries";
 import { parseOutputSel } from "@/lib/output/outputSel";
+import { dimsFromParams } from "@/lib/output/outputDims";
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -14,12 +15,12 @@ export async function GET(req: NextRequest) {
   const startDate = sp.get("startDate") ?? prodToday();
   const endDate   = sp.get("endDate")   ?? startDate;
   const period    = sp.get("period")    ?? undefined;
+  const dims      = dimsFromParams(sp);
 
   try {
     const filters = { plant, startDate, endDate, period };
     if (sp.get("metric") === "bulk") {
-      // Bulk (kg) per mixing line, with theoretical kg from the batch → Gap = realized − theoretical
-      const rows = await getBulkOutputByLine(filters, parseOutputSel(sp));
+      const rows = await getBulkOutputByLine(filters, parseOutputSel(sp), dims);
       return NextResponse.json({
         lines: rows.map((r) => {
           const real = Number(r.QTY_REAL ?? 0), theo = r.QTY_THEO == null ? null : Number(r.QTY_THEO);
@@ -28,7 +29,7 @@ export async function GET(req: NextRequest) {
         }),
       });
     }
-    const rows = await getOutputByLine(filters, parseOutputSel(sp));
+    const rows = await getOutputByLine(filters, parseOutputSel(sp), dims);
     return NextResponse.json({
       lines: rows.map((r) => ({
         line:        r.LINE_NAME,

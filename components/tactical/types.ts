@@ -1,6 +1,7 @@
 import { type PlantBreakdown, type PlantActivity } from "@/components/lead-time/LeadTimePlantTable";
 import { type StageStdPoint } from "@/components/lead-time/LeadTimeStageStdChart";
 import { type LtDims } from "@/lib/lead-time/leadTimeFilters";
+import { type OutputDims } from "@/lib/output/outputDims";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -55,6 +56,8 @@ export interface TacticalFilters {
   period?: string;
   /** Lead Time page filters (lib/lead-time/leadTimeFilters.ts) — the Lead Time page reuses TacticalParetoChart */
   lt?: LtDims;
+  /** Output page permanent filter dims (lib/output/outputDims.ts) — threaded to all Output charts via outputParams */
+  out?: OutputDims;
 }
 
 export interface TacticalViewProps {

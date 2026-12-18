@@ -200,6 +200,7 @@ export default function LeadTimePage() {
             basis={basis} onBasis={setBasis}
             unit={unit} onUnit={setUnit}
             dims={dims} onDims={setDims}
+            frozen
           />
 
           {/* Tabs — same minimal style as the Overview Tactical tab bar */}

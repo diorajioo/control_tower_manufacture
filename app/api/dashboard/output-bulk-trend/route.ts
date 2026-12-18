@@ -5,12 +5,14 @@ import { unstable_cache } from "next/cache";
 import { authOptions } from "@/lib/auth/auth";
 import { getBulkOutputTrend } from "@/lib/queries";
 import { parseOutputSel } from "@/lib/output/outputSel";
+import { dimsFromParams, dimsKey } from "@/lib/output/outputDims";
 
-// Tactical → Output trend bars when FG / Bulk = Bulk: realized vs theoretical kg per month / week, grouped in SQL
-// (DATE_TRUNC). Follows the header filters and the Output cross-filter. FG keeps /api/dashboard/trends.
-async function run(plant: string, startDate: string, endDate: string, period: string, grain: "week" | "month", fdim: string, fval: string) {
+// Tactical → Output trend bars when FG / Bulk = Bulk: realized vs theoretical kg per month / week.
+// Follows the header filters, the Output cross-filter and the filter card dims.
+async function run(plant: string, startDate: string, endDate: string, period: string, grain: "week" | "month", fdim: string, fval: string, dimsJson: string) {
   const sel = parseOutputSel(new URLSearchParams(fdim ? { fdim, fval } : {}));
-  const rows = await getBulkOutputTrend({ plant, startDate, endDate, period: period || undefined }, grain, sel);
+  const dims = dimsJson ? JSON.parse(dimsJson) : undefined;
+  const rows = await getBulkOutputTrend({ plant, startDate, endDate, period: period || undefined }, grain, sel, dims);
   return {
     series: rows.map((r) => ({
       date: new Date(r.BUCKET).toISOString().split("T")[0],
@@ -20,7 +22,7 @@ async function run(plant: string, startDate: string, endDate: string, period: st
   };
 }
 
-const cached = unstable_cache(run, ["output-bulk-trend-v4"], { revalidate: 3600, tags: ["kpi"] });
+const cached = unstable_cache(run, ["output-bulk-trend-v5"], { revalidate: 3600, tags: ["kpi"] });
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -28,9 +30,11 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const startDate = sp.get("startDate") ?? prodToday();
   try {
+    const dims = dimsFromParams(sp);
     return NextResponse.json(await cached(
       sp.get("plant") ?? "All Plant", startDate, sp.get("endDate") ?? startDate, sp.get("period") ?? "",
       sp.get("grain") === "week" ? "week" : "month", sp.get("fdim") ?? "", sp.get("fval") ?? "",
+      dimsKey(dims),
     ));
   } catch (err) {
     console.error("output-bulk-trend error:", err);

@@ -1,5 +1,6 @@
 // Filtered Output rows (FG + Bulk datamarts) as an SQL source + binds. Internal: shared by output.ts and trends.ts.
 import type { OutputSel, OutputSelDim } from "@/lib/output/outputSel";
+import { dimsSql, type OutputDims } from "@/lib/output/outputDims";
 import { OUTPUT_PLANT_SQL, outputPlantWhere, periodDateWhere, plantBinds, type QueryFilters } from "./shared";
 
 // ── Output — FG (Tactical → Output and the Output trend) ─────────────────────────────────────────────────────
@@ -17,11 +18,12 @@ export const FG_SEL_COL: Record<OutputSelDim, string> = {
 };
 
 /** Filtered FG rows (with SKU_GROUP and PLANT) as an SQL source + its binds. */
-export function fgRows(filters: QueryFilters, sel?: OutputSel | null): { sql: string; binds: unknown[] } {
+export function fgRows(filters: QueryFilters, sel?: OutputSel | null, dims?: OutputDims): { sql: string; binds: unknown[] } {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("b.CORRECTION_DATE", filters.period, filters.startDate, filters.endDate);
   const col = sel ? FG_SEL_COL[sel.dim] : undefined;
   const selSql = !col ? "" : sel!.value === OUTPUT_NOT_SET ? `AND ${col} IS NULL` : `AND ${col} = ?`;
   const selBinds = !col || sel!.value === OUTPUT_NOT_SET ? [] : [sel!.value];
+  const { sql: dimSql, binds: dimBinds } = dimsSql(dims, false);
   return {
     sql: `
       SELECT * FROM (
@@ -32,8 +34,9 @@ export function fgRows(filters: QueryFilters, sel?: OutputSel | null): { sql: st
         WHERE ${datePred}
           ${outputPlantWhere(filters.plant)}
       ) f
-      WHERE 1 = 1 ${selSql}`,
-    binds: [...dateBinds, ...plantBinds(filters.plant), ...selBinds],
+      WHERE 1 = 1 ${selSql}
+      ${dimSql}`,
+    binds: [...dateBinds, ...plantBinds(filters.plant), ...selBinds, ...dimBinds],
   };
 }
 
@@ -49,19 +52,21 @@ export const BULK_SEL_COL: Partial<Record<OutputSelDim, string>> = {
 
 
 /** Filtered bulk rows (with PLANT) as an SQL source + its binds. */
-export function bulkRows(filters: QueryFilters, sel?: OutputSel | null): { sql: string; binds: unknown[] } {
+export function bulkRows(filters: QueryFilters, sel?: OutputSel | null, dims?: OutputDims): { sql: string; binds: unknown[] } {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("b.CORRECTION_DATE", filters.period, filters.startDate, filters.endDate);
   const col = sel ? BULK_SEL_COL[sel.dim] : undefined;
   const selSql = !col ? "" : sel!.value === OUTPUT_NOT_SET ? `AND b.${col} IS NULL` : `AND b.${col} = ?`;
   const selBinds = !col || sel!.value === OUTPUT_NOT_SET ? [] : [sel!.value];
+  const { sql: dimSql, binds: dimBinds } = dimsSql(dims, true);
   return {
     sql: `
       SELECT b.*, ${OUTPUT_PLANT_SQL} AS PLANT
       FROM DATAMART.CONTROL_TOWER.PRODUCTION_OUTPUT_OLAH_SAP b
       WHERE ${datePred}
         ${outputPlantWhere(filters.plant)}
-        ${selSql}`,
-    binds: [...dateBinds, ...plantBinds(filters.plant), ...selBinds],
+        ${selSql}
+        ${dimSql}`,
+    binds: [...dateBinds, ...plantBinds(filters.plant), ...selBinds, ...dimBinds],
   };
 }
 

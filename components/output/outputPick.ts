@@ -5,6 +5,8 @@
 //   bucket → overrides the date range (∩ header) (Output trend bar: one month / week)
 //   others → fdim / fval, row filter on the datamart in SQL (lib/queries/ → fgRows / bulkRows)
 
+import { dimsToParams, type OutputDims } from "@/lib/output/outputDims";
+
 export type OutputPickDim = "brand" | "variant" | "su_group" | "line" | "form" | "plant" | "bucket";
 
 export interface OutputPick {
@@ -17,13 +19,18 @@ export interface OutputPick {
   end?: string;
 }
 
-export interface OutputBaseFilters { plant: string; startDate: string; endDate: string; period?: string }
+export interface OutputBaseFilters {
+  plant: string; startDate: string; endDate: string; period?: string;
+  /** Permanent multi-select filter card dims — threaded through outputParams into every chart fetch. */
+  out?: OutputDims;
+}
 
-/** Query params for an Output chart: header filters + the pick, unless the pick came from this chart. */
+/** Query params for an Output chart: header filters + dims + the pick, unless the pick came from this chart. */
 export function outputParams(f: OutputBaseFilters, pick: OutputPick | null, own: OutputPickDim | OutputPickDim[]): URLSearchParams {
   const owns = Array.isArray(own) ? own : [own];
   const p = new URLSearchParams({ plant: f.plant, startDate: f.startDate, endDate: f.endDate });
   if (f.period) p.set("period", f.period);
+  if (f.out) dimsToParams(f.out, p);
   if (!pick || owns.includes(pick.dim)) return p;
   if (pick.dim === "plant") p.set("plant", pick.value);
   else if (pick.dim === "bucket" && pick.start && pick.end) {

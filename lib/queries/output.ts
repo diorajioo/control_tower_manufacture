@@ -1,6 +1,7 @@
 // Output FG (pcs) and Bulk (kg): card, per line, mix, stats, PO list.
 import { executeQuery } from "@/lib/db";
 import type { OutputSel, OutputSelDim } from "@/lib/output/outputSel";
+import type { OutputDims } from "@/lib/output/outputDims";
 import { bulkRows, FG_SEL_COL, fgRows } from "./outputRows";
 import { LT_TABLE, outputPlantWhere, periodDateWhere, plantBinds, plantWhere, type QueryFilters, type TrendGrain, truncUnit } from "./shared";
 
@@ -9,8 +10,8 @@ export type { OutputSel, OutputSelDim } from "@/lib/output/outputSel";
 
 export type BulkGroupDim = "brand" | "variant";
 
-export async function getOutputByLine(filters: QueryFilters, sel?: OutputSel | null) {
-  const src = fgRows(filters, sel);
+export async function getOutputByLine(filters: QueryFilters, sel?: OutputSel | null, dims?: OutputDims) {
+  const src = fgRows(filters, sel, dims);
   return executeQuery<{ LINE_NAME: string; QTY_PO: number; QTY_REAL: number; PCT_CONTRIBUTION: number }>(`
     WITH b AS (SELECT COALESCE(x.LINE_NAME, '(Not set)') AS LINE_KEY, x.* FROM (${src.sql}) x),
     totals AS (SELECT NULLIF(SUM(QUANTITY), 0) AS grand_total FROM b)
@@ -25,8 +26,8 @@ export async function getOutputByLine(filters: QueryFilters, sel?: OutputSel | n
 }
 
 /** FG per brand / variant / SKU group (treemap) and the top 10 SKUs. */
-export async function getOutputMix(filters: QueryFilters, dim: OutputGroupDim = "brand", sel?: OutputSel | null, part: "all" | "groups" | "skus" = "all") {
-  const src = fgRows(filters, sel);
+export async function getOutputMix(filters: QueryFilters, dim: OutputGroupDim = "brand", sel?: OutputSel | null, part: "all" | "groups" | "skus" = "all", dims?: OutputDims) {
+  const src = fgRows(filters, sel, dims);
   const col = FG_SEL_COL[dim];
   // GRP_RAW, not GRP: with COALESCE(GRP, …) AS GRP, ClickHouse reads GRP in GROUP BY as the alias
   // (Code 215 "not under aggregate function"); Snowflake reads the column.
@@ -95,8 +96,8 @@ export async function getOutputDetailStats(filters: QueryFilters) {
   };
 }
 
-export async function getBulkOutputByLine(filters: QueryFilters, sel?: OutputSel | null) {
-  const src = bulkRows(filters, sel);
+export async function getBulkOutputByLine(filters: QueryFilters, sel?: OutputSel | null, dims?: OutputDims) {
+  const src = bulkRows(filters, sel, dims);
   return executeQuery<{ LINE_NAME: string; QTY_PO: number; QTY_REAL: number; QTY_THEO: number; PCT_CONTRIBUTION: number }>(`
     WITH b AS (SELECT COALESCE(x.LINE_NAME, '(Not set)') AS LINE_KEY, x.* FROM (${src.sql}) x),
     totals AS (SELECT NULLIF(SUM(REALIZATION_QUANTITY), 0) AS grand_total FROM b)
@@ -112,8 +113,8 @@ export async function getBulkOutputByLine(filters: QueryFilters, sel?: OutputSel
 }
 
 /** Bulk per brand / variant (treemap) and the top 10 bulk SKUs. */
-export async function getBulkOutputMix(filters: QueryFilters, dim: BulkGroupDim = "brand", sel?: OutputSel | null, part: "all" | "groups" | "skus" = "all") {
-  const src = bulkRows(filters, sel);
+export async function getBulkOutputMix(filters: QueryFilters, dim: BulkGroupDim = "brand", sel?: OutputSel | null, part: "all" | "groups" | "skus" = "all", dims?: OutputDims) {
+  const src = bulkRows(filters, sel, dims);
   const col = dim === "variant" ? "VARIANT_NAME" : "PRODUCT_BRAND_NAME";
   const [groups, skus] = await Promise.all([
     part === "skus" ? Promise.resolve([]) : executeQuery<{ GRP: string; QTY_PO: number; QTY_REAL: number }>(`
@@ -139,8 +140,8 @@ export async function getBulkOutputMix(filters: QueryFilters, dim: BulkGroupDim 
 }
 
 /** Bulk realized vs theoretical kg per week / month (Output trend bars, Bulk). */
-export async function getBulkOutputTrend(filters: QueryFilters, grain?: TrendGrain, sel?: OutputSel | null) {
-  const src = bulkRows(filters, sel);
+export async function getBulkOutputTrend(filters: QueryFilters, grain?: TrendGrain, sel?: OutputSel | null, dims?: OutputDims) {
+  const src = bulkRows(filters, sel, dims);
   return executeQuery<{ BUCKET: string; QTY_REAL: number; QTY_THEO: number }>(`
     SELECT DATE_TRUNC('${truncUnit(grain)}', CORRECTION_DATE::DATE) AS BUCKET,
       SUM(REALIZATION_QUANTITY) AS QTY_REAL, SUM(THEORETICAL_QUANTITY) AS QTY_THEO
@@ -152,9 +153,9 @@ export async function getBulkOutputTrend(filters: QueryFilters, grain?: TrendGra
 
 /** Output section mini cards + plant donut, following the plant filter and the Output cross-filter. FG and Bulk
  *  each read their own datamart (fgRows / bulkRows), so the total is the KPI card's; plant = the form's plant. */
-export async function getOutputStats(filters: QueryFilters, metric: "fg" | "bulk", sel?: OutputSel | null) {
+export async function getOutputStats(filters: QueryFilters, metric: "fg" | "bulk", sel?: OutputSel | null, dims?: OutputDims) {
   const bulk = metric === "bulk";
-  const src = bulk ? bulkRows(filters, sel) : fgRows(filters, sel);
+  const src = bulk ? bulkRows(filters, sel, dims) : fgRows(filters, sel, dims);
   const c = bulk
     ? { qty: "REALIZATION_QUANTITY", theo: "SUM(THEORETICAL_QUANTITY)", sku: "COITEM_BULK_CODE", po: "NOMO_NAME" }
     : { qty: "QUANTITY", theo: "NULL", sku: "COITEM_CODE", po: "SNFG_NAME" };
@@ -171,9 +172,9 @@ export async function getOutputStats(filters: QueryFilters, metric: "fg" | "bulk
 }
 
 /** Per-PO output list for the Output page table. Groups FG by SNFG_NAME, Bulk by NOMO_NAME. Max 300 rows, newest first. */
-export async function getOutputPoList(filters: QueryFilters, metric: "fg" | "bulk", sel?: OutputSel | null) {
+export async function getOutputPoList(filters: QueryFilters, metric: "fg" | "bulk", sel?: OutputSel | null, dims?: OutputDims) {
   const bulk = metric === "bulk";
-  const src = bulk ? bulkRows(filters, sel) : fgRows(filters, sel);
+  const src = bulk ? bulkRows(filters, sel, dims) : fgRows(filters, sel, dims);
   if (bulk) {
     const rows = await executeQuery<{ PO: string; SKU_CODE: string; SKU_NAME: string; PLANT: string; QTY: number; THEO_QTY: number; RELEASE_DATE: string; LINE_NAME: string }>(`
       SELECT
@@ -225,6 +226,23 @@ export async function getOutputPoList(filters: QueryFilters, metric: "fg" | "bul
     date:     r.RELEASE_DATE ? new Date(r.RELEASE_DATE).toISOString().slice(0, 10) : "",
     line:     String(r.LINE_NAME ?? ""),
   }));
+}
+
+/** Distinct dim values for the Output filter card, filtered by header filters and metric. */
+export async function getOutputFilterOptions(filters: QueryFilters, metric: "fg" | "bulk") {
+  const bulk = metric === "bulk";
+  const src = bulk ? bulkRows(filters) : fgRows(filters);
+  const distinct = (col: string) =>
+    executeQuery<{ V: string }>(`SELECT DISTINCT ${col} AS V FROM (${src.sql}) x WHERE ${col} IS NOT NULL ORDER BY V`, src.binds)
+      .then((rows) => rows.map((r) => ({ value: String(r.V), label: String(r.V) })));
+  const [brand, line, variant, form] = await Promise.all([
+    distinct("PRODUCT_BRAND_NAME"),
+    distinct("LINE_NAME"),
+    distinct("VARIANT_NAME"),
+    distinct("MATERIAL_FORM_NAME"),
+  ]);
+  const su_group = bulk ? [] : await distinct("SKU_GROUP");
+  return { brand, line, su_group, variant, form };
 }
 
 // Output (Bulk) → PRODUCTION_OUTPUT_OLAH_SAP.REALIZATION_QUANTITY filtered on CORRECTION_DATE
