@@ -10,7 +10,8 @@ const FACTORY_TO_PLANT = `CASE FACTORY_ID WHEN 'JTK1' THEN 'J1' WHEN 'JTK2' THEN
 function oeeFactoryWhere(plant?: string): { sql: string; binds: unknown[] } {
   if (!plant || plant === "All Plant") return { sql: "", binds: [] };
   const fid = PLANT_TO_FACTORY[plant];
-  return fid ? { sql: "AND FACTORY_ID = ?", binds: [fid] } : { sql: "", binds: [] };
+  // A plant without AUK IoT machines (e.g. J6) has no OEE: return nothing rather than the network under its name
+  return fid ? { sql: "AND FACTORY_ID = ?", binds: [fid] } : { sql: "AND 1 = 0", binds: [] };
 }
 
 // Right First Time → CT_MANUF_LEADTIME: non-ADJUST activities / total activities

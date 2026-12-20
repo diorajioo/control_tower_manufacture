@@ -7,6 +7,7 @@ import { ChartCard, EmptyState, type LeadTimeChartData } from "@/components/lead
 import { Fade } from "@/components/ui/Fade";
 import { LINE_THEME, LineTooltip } from "@/components/charts/StandardLine";
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
+import type { LtUnit } from "@/components/lead-time/LeadTimeFilterCard";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Top 10 SKU by lead time (/lead-time, Strategic) — below "Lead time per stage".
@@ -48,7 +49,10 @@ const fmt = (n: number) => n.toFixed(1);
 const short = (s: string, n = 30) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 
-export function LeadTimeTopSkuChart({ data, loading }: { data: LeadTimeChartData | null; loading: boolean }) {
+export function LeadTimeTopSkuChart({ data, loading, unit = "days" }: { data: LeadTimeChartData | null; loading: boolean; unit?: LtUnit }) {
+  // Unit (Days / Hours) of the Lead Time filter card — the API sends days
+  const f = unit === "hours" ? 24 : 1;
+  const u = unit === "hours" ? "hours" : "days";
   const [view, setView] = useState<ViewMode>("composition");
   // Composition: click a VA / NNVA / UNVA segment to sort by that category; click it again to reset
   const [sortBy, setSortBy] = useState<Category | null>(null);
@@ -61,28 +65,28 @@ export function LeadTimeTopSkuChart({ data, loading }: { data: LeadTimeChartData
       const name = titleCase(s.name);
       return {
         label: short(name), name, code: s.code, poCount: s.poCount,
-        avg: s.avg, p10: s.p10, p90: s.p90,
-        VA: s.avg * share(s.va), NNVA: s.avg * share(s.nnva), UNVA: s.avg * share(s.unva),
+        avg: s.avg * f, p10: s.p10 * f, p90: s.p90 * f,
+        VA: s.avg * f * share(s.va), NNVA: s.avg * f * share(s.nnva), UNVA: s.avg * f * share(s.unva),
         vaPct: share(s.va) * 100, nnvaPct: share(s.nnva) * 100, unvaPct: share(s.unva) * 100,
-        span: s.p90,
+        span: s.p90 * f,
       };
     })
       .sort((a, b) => (sortBy && view === "composition" ? b[sortBy] - a[sortBy] : b.avg - a.avg))
       // Nivo draws horizontal bars bottom-up — reverse so the highest value is on top
       .reverse();
-  }, [data, sortBy, view]);
+  }, [data, sortBy, view, f]);
 
   const top = [...rows].sort((a, b) => b.avg - a.avg)[0];
   const insight = useMemo(() => {
     if (!top) return "";
     if (view === "composition") {
-      return `${top.name} has the longest lead time at ${fmt(top.avg)} days per PO, of which ${Math.round(top.unvaPct)}% is waste.`;
+      return `${top.name} has the longest lead time at ${fmt(top.avg)} ${u} per PO, of which ${Math.round(top.unvaPct)}% is waste.`;
     }
     const bySpread = [...rows].sort((a, b) => (a.p90 - a.p10) - (b.p90 - b.p10));
     const tight = bySpread[0], wide = bySpread[bySpread.length - 1];
     if (tight === wide) return "";
-    return `Similar averages can hide different consistency. ${tight.name} ranges ${fmt(tight.p10)} to ${fmt(tight.p90)} days, while ${wide.name} ranges ${fmt(wide.p10)} to ${fmt(wide.p90)} days (P10–P90).`;
-  }, [rows, top, view]);
+    return `Similar averages can hide different consistency. ${tight.name} ranges ${fmt(tight.p10)} to ${fmt(tight.p90)} ${u}, while ${wide.name} ranges ${fmt(wide.p10)} to ${fmt(wide.p90)} ${u} (P10–P90).`;
+  }, [rows, top, view, u]);
 
   // Range view: P10–P90 whisker + average marker, drawn over invisible hover bars
   const RangeLayer = ({ bars, xScale }: BarCustomLayerProps<SkuRow>) => {
@@ -128,7 +132,7 @@ export function LeadTimeTopSkuChart({ data, loading }: { data: LeadTimeChartData
       }
       loading={loading}
     >
-      <Fade depKey={data?.topSkus?.[0]?.avg}>
+      <Fade depKey={`${data?.topSkus?.[0]?.avg}|${data?.topSkus?.length}|${unit}`}>
       <div style={{ height: 300, ...refetchStyle(loading && rows.length > 0) }} className={isRange ? undefined : "[&_rect]:cursor-pointer"}>
         {rows.length === 0 ? (
           <EmptyState loading={loading} />
@@ -159,7 +163,7 @@ export function LeadTimeTopSkuChart({ data, loading }: { data: LeadTimeChartData
             }}
             axisBottom={{
               tickSize: 0, tickPadding: 8, tickValues: 6,
-              legend: "Lead time (days)", legendOffset: 30, legendPosition: "middle",
+              legend: `Lead time (${u})`, legendOffset: 30, legendPosition: "middle",
             }}
             layers={isRange ? ["grid", "axes", "bars", RangeLayer] : ["grid", "axes", "bars"]}
             tooltip={({ id, data: d }) => (
@@ -169,11 +173,11 @@ export function LeadTimeTopSkuChart({ data, loading }: { data: LeadTimeChartData
                   subtitle={`${d.code} · ${d.poCount} POs`}
                   nowrap
                   rows={[
-                    { label: "P10", color: RANGE_COLOR, value: fmt(d.p10), unit: "days" },
-                    { label: "Average", color: MEAN_COLOR, value: fmt(d.avg), unit: "days" },
-                    { label: "P90", color: RANGE_COLOR, value: fmt(d.p90), unit: "days" },
+                    { label: "P10", color: RANGE_COLOR, value: fmt(d.p10), unit: u },
+                    { label: "Average", color: MEAN_COLOR, value: fmt(d.avg), unit: u },
+                    { label: "P90", color: RANGE_COLOR, value: fmt(d.p90), unit: u },
                   ]}
-                  footer={{ label: "Spread (P90 − P10)", value: `${fmt(d.p90 - d.p10)} days` }}
+                  footer={{ label: "Spread (P90 − P10)", value: `${fmt(d.p90 - d.p10)} ${u}` }}
                 />
               ) : (
                 <LineTooltip
@@ -183,9 +187,9 @@ export function LeadTimeTopSkuChart({ data, loading }: { data: LeadTimeChartData
                   rows={KEYS.map((k) => ({
                     label: CATEGORY_LABELS[k], color: CATEGORY_COLORS[k],
                     value: `${fmt(Number(d[k]))} · ${Math.round(Number(d[`${k.toLowerCase()}Pct`]))}%`,
-                    unit: "days", strong: k === id,
+                    unit: u, strong: k === id,
                   }))}
-                  footer={{ label: "Average lead time", value: `${fmt(d.avg)} days` }}
+                  footer={{ label: "Average lead time", value: `${fmt(d.avg)} ${u}` }}
                 />
               )
             )}

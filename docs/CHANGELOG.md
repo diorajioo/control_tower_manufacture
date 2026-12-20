@@ -14,6 +14,15 @@ Derived from git log and conversation history. Most recent changes first.
 - Lead Time / Output sticky filter: content no longer shows between the Header and the filter card; the bar is now a white band under the Header.
 - Output page: the filter card now reloads every chart (the chart effects and `Fade` keys did not include the dims, and the FG trend route ignored them); the KPI cards and plant bar follow it too.
 
+### Fixed (filter audit, all pages)
+- Output page: KPI cards, Output per Plant, Bulk trend and the PO table ignored the filter card (routes decoded the dims key with `JSON.parse` instead of `dimsFromKey`). Caches `output-stats-v6`, `output-bulk-trend-v6`, `output-po-list-v4`.
+- Lead Time page: Top 10 SKU and the scatter follow Days / Hours; any number of picked activities narrows the sunburst and Pareto (was: exactly one).
+- Overview Tactical Lead Time: card and donuts follow the clicked plant row like the histogram and Pareto.
+- OEE: a plant without IoT machines (e.g. J6) shows no OEE instead of the network value.
+- Saved Header filters: a preset (YTD, This Month…) is re-resolved to today on reopen (`withFreshPresetDates`), on all four pages.
+- Stale-response guards on the Lead Time histogram / Pareto and the Output trend, line table, mix, Pareto and PO table.
+- Yield: Overview no longer applies hidden stage-only filters; Downstream clicks in a DIRECT / REFILL view keep that packing type in the order list (`pflow`, cache `yield-orders-v6`); Fade keys follow filters on trend, Pareto, Loss by product, plant card, box plot, Lead Time Pareto.
+
 ### Added
 - Lead Time and Output filter cards stay at the top while scrolling (`components/ui/StickyFilterBar.tsx`).
 - Output filter card: Finished Goods / Bulk toggle moved into the card; fields No. PO · Activity · Line category · Line · SKU group · SKU · Variant (as on Lead Time) + Brand · Material form. Activity / Line category = FG via the PO's lead time rows; locked on Bulk. Caches `output-options-v2`, `trends-by-*-v16`, `kpi-by-*-v24` (OEE source change).

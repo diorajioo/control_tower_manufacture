@@ -45,9 +45,12 @@ export function OutputParetoChart({ filters, metric, pick, onPick }: {
       const p = outputParams(filters, pick, []); p.set("part", "skus"); p.set("metric", metric);
       url = withBase(`/api/dashboard/output-mix?${p}`);
     }
+    // Stale-response guard: a slower earlier response must not land after the current filter's (2026-12-18)
+    let cancelled = false;
     fetch(url)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d) => {
+        if (cancelled) return;
         type LineRow = { line: string; qtyPo: number; qtyReal: number };
         type SkuRow  = { code: string; name: string; qtyPo: number; qtyReal: number };
         const src: Array<{ id: string; label: string; qtyPo: number; qtyReal: number }> =
@@ -62,8 +65,9 @@ export function OutputParetoChart({ filters, metric, pick, onPick }: {
           return { id: r.id, label: r.label, qty: r.qtyReal, qtyPo: r.qtyPo, cumPct: total > 0 ? (run / total) * 100 : 0 };
         }));
       })
-      .catch(() => { setError(true); setItems([]); })
-      .finally(() => setLoading(false));
+      .catch(() => { if (!cancelled) { setError(true); setItems([]); } })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.plant, filters.startDate, filters.endDate, filters.period, dimsKey(filters.out), metric, dim, pick]);
 

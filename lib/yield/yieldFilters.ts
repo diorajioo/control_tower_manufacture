@@ -222,7 +222,8 @@ export const RATE_BUCKETS: Record<YieldStage, RateBucket[]> = {
 // A click on a chart narrows the order list of the same tab.
 export type YieldPickDim = "period" | "bucket" | "source" | "check" | "plant" | "flow" | "reason" | "group";
 /** group = a Loss Pareto column: `group` is the PARETO_GROUPS key (e.g. "brand"), value the group's value */
-export interface YieldPick { dim: YieldPickDim; value: string; label: string; start?: string; end?: string; group?: string }
+/** flow = DIRECT / REFILL when the click came from a per-packing-type view (Downstream), so the order list keeps it */
+export interface YieldPick { dim: YieldPickDim; value: string; label: string; start?: string; end?: string; group?: string; flow?: string }
 
 const PICK_DIMS: YieldPickDim[] = ["period", "bucket", "source", "check", "plant", "flow", "reason", "group"];
 
@@ -233,16 +234,19 @@ export function setPickParams(p: URLSearchParams, pick: YieldPick | null) {
   if (pick.start) p.set("pstart", pick.start);
   if (pick.end) p.set("pend", pick.end);
   if (pick.group) p.set("pgroup", pick.group);
+  if (pick.flow) p.set("pflow", pick.flow);
 }
 export function parsePick(sp: URLSearchParams): YieldPick | null {
   const dim = sp.get("pdim") as YieldPickDim | null;
   const value = sp.get("pval") ?? "";
   if (!dim || !PICK_DIMS.includes(dim) || !value) return null;
-  return { dim, value, label: "", start: sp.get("pstart") || undefined, end: sp.get("pend") || undefined, group: sp.get("pgroup") || undefined };
+  const flow = sp.get("pflow");
+  return { dim, value, label: "", start: sp.get("pstart") || undefined, end: sp.get("pend") || undefined, group: sp.get("pgroup") || undefined,
+    flow: flow === "DIRECT" || flow === "REFILL" ? flow : undefined };
 }
 /** Same click again clears it. */
 export const togglePick = (cur: YieldPick | null, next: YieldPick) =>
-  cur && cur.dim === next.dim && cur.value === next.value && cur.group === next.group ? null : next;
+  cur && cur.dim === next.dim && cur.value === next.value && cur.group === next.group && cur.flow === next.flow ? null : next;
 /** Dim every other item of the chart that owns the pick. */
 export const pickOpacity = (pick: YieldPick | null, dim: YieldPickDim, value: string) =>
   !pick || pick.dim !== dim || pick.value === value ? 1 : 0.3;

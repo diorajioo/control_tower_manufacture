@@ -101,8 +101,12 @@ export function WhereBulkGoesCard({ title, hint, sections, loading, pick, onPick
                       hideCategoryAxis hideValueAxis margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
                       depKey={`${s.id}|tree|${w.mode}|${reasons.map((r) => r.m.toFixed(0)).join(",")}`} dimmed={loading}
                       colorOf={(id) => reasonOf(s.stage, id)?.color ?? "#98a2b3"}
-                      opacityOf={(_, id) => pickOpacity(pick ?? null, "reason", id)}
-                      onClick={onPick ? (_, __, id) => onPick({ dim: "reason", value: id, label: reasonOf(s.stage, id)?.label ?? id }) : undefined}
+                      opacityOf={(_, id) => (pick?.dim === "reason" && pick.flow && pick.flow !== s.id ? 0.3 : pickOpacity(pick ?? null, "reason", id))}
+                      onClick={onPick ? (_, __, id) => {
+                        // Per-packing-type sections (Downstream: id DIRECT / REFILL) keep their packing type in the pick
+                        const flow = s.id === "DIRECT" || s.id === "REFILL" ? s.id : undefined;
+                        onPick({ dim: "reason", value: id, flow, label: `${flow ? `${flow} · ` : ""}${reasonOf(s.stage, id)?.label ?? id}` });
+                      } : undefined}
                       inLabel={(_, d, id) => (Number(d[id]) >= 8 ? { text: `${reasonOf(s.stage, id)?.label} ${Number(d[id]).toFixed(1)}%`, light: id === "overfill" } : null)}
                       tooltip={(_, __, id) => {
                         const r = reasonOf(s.stage, id), kg = s.reasons[id] ?? 0, idr = s.reasonsIdr?.[id] ?? 0;
@@ -168,7 +172,7 @@ export function PlantRateCard({ series, loading, pick, onPick }: {
   return (
     <YieldCard title="Loss rate by plant" hint={`Σ loss ÷ Σ consumption per plant (the order's factory)${onPick ? " · click a plant to list its orders" : ""}`} loading={loading}>
       {plants.length === 0 ? (loading ? <Skeleton height={180} /> : <EmptyNote height={180} />) : (
-        <Fade depKey={`${series.map((s) => s.id).join(",")}|${keys.join(",")}`}>
+        <Fade depKey={`${series.map((s) => `${s.id}:${s.total.lossKg.toFixed(0)}:${s.total.inKg.toFixed(0)}`).join(",")}|${keys.join(",")}|${w.mode}`}>
           <div className="flex flex-col gap-2 text-[11.5px] text-[#344054]" style={{ fontFamily: "Lato, sans-serif", opacity: loading ? 0.45 : 1, transition: "opacity 0.18s ease" }}
             role="table" aria-label="Loss rate by plant">
             <div role="row" className="grid gap-3 items-center text-[10px] font-bold uppercase tracking-[0.06em]" style={{ gridTemplateColumns: cols }}>
@@ -302,8 +306,8 @@ export function DistributionCard({ buckets, flows, loading, pick, onPick }: {
             hideCategoryAxis hideValueAxis margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
             depKey={JSON.stringify(row)} dimmed={loading}
             colorOf={(id) => bk.find((b) => b.key === id)?.color ?? "#98a2b3"}
-            opacityOf={(_, id) => pickOpacity(pick, "bucket", id)}
-            onClick={(_, __, id) => onPick({ dim: "bucket", value: id, label: `Loss rate ${bk.find((b) => b.key === id)?.label}` })}
+            opacityOf={(fl, id) => (pick?.dim === "bucket" && pick.flow && pick.flow !== fl ? 0.3 : pickOpacity(pick, "bucket", id))}
+            onClick={(fl, __, id) => onPick({ dim: "bucket", value: id, flow: fl, label: `${fl} · loss rate ${bk.find((b) => b.key === id)?.label}` })}
             inLabel={(_, d, id) => ({ text: `${bk.find((b) => b.key === id)?.label} · ${Number(d[id]).toFixed(1)}%`, light: id === "10-30" })}
             tooltip={(fl, d, id) => ({
               title: `${fl} · loss rate ${bk.find((b) => b.key === id)?.label}`,

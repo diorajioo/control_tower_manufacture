@@ -13,7 +13,8 @@ const _PLANT_TO_FACTORY: Record<string, string> = { J1: "JTK1", J2: "JTK2", J4: 
 function _oeeFactoryWhere(plant?: string): { sql: string; binds: unknown[] } {
   if (!plant || plant === "All Plant") return { sql: "", binds: [] };
   const fid = _PLANT_TO_FACTORY[plant];
-  return fid ? { sql: "AND FACTORY_ID = ?", binds: [fid] } : { sql: "", binds: [] };
+  // A plant without AUK IoT machines (e.g. J6) has no OEE: return nothing rather than the network under its name
+  return fid ? { sql: "AND FACTORY_ID = ?", binds: [fid] } : { sql: "AND 1 = 0", binds: [] };
 }
 
 // OEE weekly series → sparklines in dashboard cards. Snowflake-only by choice (DETAIL_OEE_15_MINUTES; OEE reads Snowflake — user rule 2026-12-18).
@@ -274,9 +275,7 @@ export async function getTrendKPIByPlant(
     case "oee": {
       // Real OEE from DETAIL_OEE_15_MINUTES (AUK IoT) — Snowflake-only by choice (user rule 2026-12-18)
       const { sql: oeeDatePred, binds: oeeDateBinds } = periodDateWhere("START_TIMESTAMP", undefined, startDate, endDate);
-      const oeeFactoryId = plant && plant !== "All Plant" ? _PLANT_TO_FACTORY[plant] : null;
-      const oeePlantSql  = oeeFactoryId ? "AND FACTORY_ID = ?" : "";
-      const oeePlantBinds = oeeFactoryId ? [oeeFactoryId] : [];
+      const { sql: oeePlantSql, binds: oeePlantBinds } = _oeeFactoryWhere(plant);
       const factoryToPlant = `CASE FACTORY_ID WHEN 'JTK1' THEN 'J1' WHEN 'JTK2' THEN 'J2' WHEN 'JTK4' THEN 'J4' END`;
       return executeSnowflakeQuery<{ WEEK: string; PLANT: string; KPI_VALUE: number }>(`
         SELECT

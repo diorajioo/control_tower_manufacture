@@ -72,8 +72,8 @@ interface Slice { key: string; label: string; value: number; color: string; grou
 
 const SIZE = 320, C = SIZE / 2, R_IN0 = 72, R_IN1 = 112, R_OUT0 = 115, R_OUT1 = 156;
 
-export function ProcessSunburst({ activities, basis, scope, unit, onlyActivity, loading }: {
-  activities: ActivityTime[]; basis: LtBasis; scope: LtScope; unit: LtUnit; onlyActivity?: string; loading: boolean;
+export function ProcessSunburst({ activities, basis, scope, unit, onlyActivities, loading }: {
+  activities: ActivityTime[]; basis: LtBasis; scope: LtScope; unit: LtUnit; onlyActivities?: string[]; loading: boolean;
 }) {
   const [zoom, setZoom] = useState<ProcessGroupId | null>(null);
   const [hover, setHover] = useState<{ clientX: number; clientY: number; slice: Slice } | null>(null);
@@ -84,13 +84,13 @@ export function ProcessSunburst({ activities, basis, scope, unit, onlyActivity, 
     .filter((g) => !(scope === "released" && g.id === "po"))
     .map((g) => {
       const procs = activities
-        .filter((a) => (g.stages as readonly string[]).includes(a.stage) && (!onlyActivity || a.activity === onlyActivity))
+        .filter((a) => (g.stages as readonly string[]).includes(a.stage) && (!onlyActivities?.length || onlyActivities.includes(a.activity)))
         .map((a) => ({ activity: a.activity, label: activityLabel(a.activity), sequence: a.sequence ?? 999, value: Math.max(0, basis === "gross" ? a.gross : a.nett) }))
         .filter((p) => p.value > 0)
         .sort((a, b) => a.sequence - b.sequence);
       return { id: g.id, label: g.label, procs, value: procs.reduce((s, p) => s + p.value, 0) };
     })
-    .filter((g) => g.value > 0), [activities, basis, scope, onlyActivity]);
+    .filter((g) => g.value > 0), [activities, basis, scope, onlyActivities]);
 
   const total = groups.reduce((s, g) => s + g.value, 0);
   const zoomed = zoom ? groups.find((g) => g.id === zoom) ?? null : null;

@@ -7,7 +7,7 @@ import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { Fade } from "@/components/ui/Fade";
 import { YieldCard, EmptyNote, Skeleton } from "@/components/yield/YieldParts";
 import {
-  PARETO_GROUPS, STAGE_BAR_COLORS, STAGE_COLORS, groupDef, type YieldPick, type YieldStage, type YieldDims,
+  PARETO_GROUPS, STAGE_BAR_COLORS, STAGE_COLORS, dimsKey, groupDef, type YieldPick, type YieldStage, type YieldDims,
 } from "@/lib/yield/yieldFilters";
 import { fmtIdrFull, fmtInt, fmtKg, fmtPct, idrScale } from "@/lib/yield/yieldFormat";
 import { useWeight, useYieldPareto, useYieldProducts, type YieldPageFilters } from "@/components/yield/useYield";
@@ -123,7 +123,7 @@ export function LossParetoCard({ stage, filters, dims, pick, onPick }: {
       )}
     >
       {rows.length === 0 ? (loading ? <Skeleton height={300} /> : <EmptyNote height={300} />) : (
-        <Fade depKey={`${group}|${flow}|${w.mode}|${rows.map((r) => r.key).join(",")}`}>
+        <Fade depKey={`${group}|${flow}|${w.mode}|${filters.plant}|${filters.period}|${filters.startDate}|${filters.endDate}|${dimsKey(dims)}|${rows.map((r) => r.key).join(",")}`}>
           <div ref={plotRef} style={{ height: 320, opacity: loading ? 0.45 : 1, transition: "opacity 0.18s ease" }} className="[&_svg_rect]:cursor-pointer">
             <ResponsiveBar<Row>
               data={chartData} keys={["loss"]} indexBy="key" theme={LINE_THEME} margin={MARGIN} padding={0.38}
@@ -152,7 +152,8 @@ export function LossParetoCard({ stage, filters, dims, pick, onPick }: {
               onClick={(bar) => {
                 const p = pts.find((x) => x.key === String(bar.indexValue));
                 if (!p || p.others) return;
-                onPick({ dim: "group", group, value: p.key, label: `${g.label}: ${p.key}` });
+                const pf = stage === "downstream" && flow ? flow : undefined; // Pareto's DIRECT / REFILL toggle travels with the click
+                onPick({ dim: "group", group, value: p.key, flow: pf, label: `${g.label}: ${p.key}${pf ? ` · ${pf}` : ""}` });
               }}
               layers={["grid", "axes", "bars", Overlay]}
               tooltip={({ indexValue }) => {
@@ -227,7 +228,7 @@ export function LossByProductCard({ filters, dims }: { filters: YieldPageFilters
       )}
     >
       {rows.length === 0 ? (loading ? <Skeleton height={220} /> : <EmptyNote height={160} />) : (
-        <Fade depKey={`${group}|${w.mode}|${rows.length}|${rows[0]?.key}`}>
+        <Fade depKey={`${group}|${w.mode}|${filters.plant}|${filters.period}|${filters.startDate}|${filters.endDate}|${dimsKey(dims)}|${rows.length}|${rows[0]?.key}`}>
           <div className="max-h-[440px] overflow-auto rounded-md border border-[#EBEBEB]" style={{ opacity: loading ? 0.45 : 1, transition: "opacity 0.18s ease", fontFamily: "Lato, sans-serif" }}>
             <table className="w-full text-[11.5px] text-[#2A3D4A]">
               <thead className="sticky top-0 bg-[#F7F8FA] z-[1]">

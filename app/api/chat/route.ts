@@ -183,7 +183,7 @@ async function executeGetKpiData(args: {
           WHERE ${prodDate("START_TIMESTAMP")} BETWEEN ? AND ?
             AND OEE_SCORE_VALUE > 0
             AND COALESCE(FACTORY_ID, '') <> ''  -- ClickHouse stores a missing factory as '', Snowflake as NULL
-            ${oeeFid ? "AND FACTORY_ID = ?" : ""}
+            ${oeeFid ? "AND FACTORY_ID = ?" : plant && plant !== "All Plant" ? "AND 1 = 0" : ""}
           GROUP BY FACTORY_ID
           ORDER BY OEE_PCT DESC
         `, oeeFid ? [startDate, endDate, oeeFid] : [startDate, endDate]);

@@ -347,7 +347,7 @@ export function LeadTimeBoxPlot({
       </div>
 
       {/* Chart */}
-      <Fade depKey={`${sort}|${fokus}|${unit}|${rows.length}|${rows[0]?.stage}`}>
+      <Fade depKey={`${sort}|${fokus}|${unit}|${rows.length}|${(data ?? []).map((r) => `${r.stage}:${r.median}:${r.poCount}`).join(",")}`}>
         <div ref={gridRef} />
         <div
           style={{ height: 300, position: "relative" }}

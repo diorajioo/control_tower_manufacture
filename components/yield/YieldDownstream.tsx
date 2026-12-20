@@ -115,7 +115,9 @@ export function YieldDownstream({ filters, dims, data, loading, grain, onGrain, 
       />
 
       <YieldTrendChart
-        series={trendSeries} grain={grain} onGrain={onGrain} loading={loading} pick={pick} onPick={onPick}
+        series={trendSeries} grain={grain} onGrain={onGrain} loading={loading} pick={pick}
+        // DIRECT / REFILL view travels with a column click, so the order list shows that packing type only
+        onPick={(p) => onPick(flowView === "all" ? p : { ...p, flow: flowView, label: `${p.label} · ${flowView}` })}
         legendNote={flowView === "all" ? "DIRECT + REFILL" : undefined}
         toggle={(
           <SegmentedToggle<"all" | (typeof FLOWS)[number]> ariaLabel="Packing type" value={flowView} onChange={setFlowView}

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { Header } from "@/components/layout/Header";
+import { Header, withFreshPresetDates } from "@/components/layout/Header";
 import { FloatingChat } from "@/components/chat/FloatingChat";
 import { trackFilterApplied, trackReportViewed } from "@/lib/analytics/events";
 import { OutputFGCard, OutputCountCard } from "@/components/output/OutputCards";
@@ -58,12 +58,12 @@ export default function OutputPage() {
       const stored = typeof window === "undefined" ? null : localStorage.getItem("ct-filters");
       if (!stored) return DEFAULT_FILTERS;
       const s = JSON.parse(stored) as Partial<BaseFilters>;
-      return {
+      return withFreshPresetDates({
         plant:     s.plant     ?? DEFAULT_FILTERS.plant,
         startDate: s.startDate ?? DEFAULT_FILTERS.startDate,
         endDate:   s.endDate   ?? DEFAULT_FILTERS.endDate,
         period:    s.period    ?? DEFAULT_FILTERS.period,
-      };
+      });
     } catch { return DEFAULT_FILTERS; }
   });
   const [plants, setPlants]   = useState<string[]>(["All Plant"]);

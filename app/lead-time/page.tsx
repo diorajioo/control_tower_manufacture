@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { Header } from "@/components/layout/Header";
+import { Header, withFreshPresetDates } from "@/components/layout/Header";
 import { FloatingChat } from "@/components/chat/FloatingChat";
 import { KpiHighlightTarget } from "@/components/kpi-cards/KpiHighlight";
 import { LeadTimeSkuScatter, type LeadTimeChartData } from "@/components/lead-time/LeadTimeCharts";
@@ -96,7 +96,7 @@ export default function LeadTimePage() {
       const stored = typeof window === "undefined" ? null : localStorage.getItem("ct-filters");
       if (!stored) return DEFAULT_FILTERS;
       const s = JSON.parse(stored) as Partial<BaseFilters>;
-      return { plant: s.plant ?? DEFAULT_FILTERS.plant, startDate: s.startDate ?? DEFAULT_FILTERS.startDate, endDate: s.endDate ?? DEFAULT_FILTERS.endDate, period: s.period ?? DEFAULT_FILTERS.period };
+      return withFreshPresetDates({ plant: s.plant ?? DEFAULT_FILTERS.plant, startDate: s.startDate ?? DEFAULT_FILTERS.startDate, endDate: s.endDate ?? DEFAULT_FILTERS.endDate, period: s.period ?? DEFAULT_FILTERS.period });
     } catch { return DEFAULT_FILTERS; }
   });
   const [plants, setPlants] = useState<string[]>(["All Plant"]);
@@ -152,7 +152,9 @@ export default function LeadTimePage() {
   const stats = a ? (basis === "gross" ? a.gross : a.nett) : null;
   // When exactly one activity is selected, pass it to components that accept a single-value filter;
   // with 0 or 2+ selections the ltWhere clause already restricts the data, so we show all bars.
-  const singleActivity = dims.activity?.length === 1 ? dims.activity[0] : undefined;
+  // Activity filter: the sunburst and Pareto show only the picked activities (any number — before 2026-12-18 only when
+  // exactly one was picked); other visuals select whole POs that pass through them (ltWhere)
+  const pickedActivities = dims.activity?.length ? dims.activity : undefined;
   // Largest group process on the current basis (same values as the sunburst; PO group left out for PO Released)
   const largestBlock = (() => {
     if (!a) return null;
@@ -239,7 +241,7 @@ export default function LeadTimePage() {
                 <div className="col-span-7 flex flex-col gap-3.5">
                   <LeadTimeScorecardBar stats={stats} unit={unit} loading={analysis.loading} />
                   <ProcessSunburst activities={a?.activities ?? []} basis={basis} scope={scope} unit={unit}
-                    onlyActivity={singleActivity} loading={analysis.loading} />
+                    onlyActivities={pickedActivities} loading={analysis.loading} />
                 </div>
               </div>
               <TacticalParetoChart
@@ -248,7 +250,7 @@ export default function LeadTimePage() {
                 stageStd={[]}
                 stageLoading={false}
                 unit={unit}
-                onlyActivity={singleActivity}
+                onlyActivities={pickedActivities}
                 detailHref={null}
                 scope={scope}
                 metric={basis}
@@ -290,7 +292,7 @@ export default function LeadTimePage() {
           {tab === "pareto" && (
             <>
               <TacticalParetoChart filters={tacticalFilters} stageStd={stages.data?.stages ?? []} stageLoading={stages.loading}
-                unit={unit} onlyActivity={singleActivity} detailHref={null} scope={scope} metric={basis} refreshKey={refreshKey} />
+                unit={unit} onlyActivities={pickedActivities} detailHref={null} scope={scope} metric={basis} refreshKey={refreshKey} />
               <LeadTimePlantTable
                 data={stages.data?.plants ?? null}
                 activities={stages.data?.activities ?? []}
@@ -305,8 +307,8 @@ export default function LeadTimePage() {
 
           {tab === "ranking" && (
             <div className="flex flex-col gap-3.5">
-              <LeadTimeTopSkuChart data={charts.data} loading={charts.loading} />
-              <LeadTimeSkuScatter filters={{ ...tacticalFilters, scope, metric: basis, refreshKey }} />
+              <LeadTimeTopSkuChart data={charts.data} loading={charts.loading} unit={unit} />
+              <LeadTimeSkuScatter filters={{ ...tacticalFilters, scope, metric: basis, unit, refreshKey }} />
             </div>
           )}
         </main>

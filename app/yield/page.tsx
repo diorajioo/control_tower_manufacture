@@ -12,7 +12,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { Header } from "@/components/layout/Header";
+import { Header, withFreshPresetDates } from "@/components/layout/Header";
 import { FloatingChat } from "@/components/chat/FloatingChat";
 import { LossPartToggle, type LossPart } from "@/components/yield/YieldKPICard";
 import { trackFilterApplied, trackReportViewed, trackTabSwitched } from "@/lib/analytics/events";
@@ -55,12 +55,12 @@ export default function YieldPage() {
       const stored = typeof window === "undefined" ? null : localStorage.getItem("ct-filters");
       if (!stored) return DEFAULT_FILTERS;
       const s = JSON.parse(stored) as Partial<YieldPageFilters>;
-      return {
+      return withFreshPresetDates({
         plant: s.plant ?? DEFAULT_FILTERS.plant,
         startDate: s.startDate ?? DEFAULT_FILTERS.startDate,
         endDate: s.endDate ?? DEFAULT_FILTERS.endDate,
         period: s.period ?? DEFAULT_FILTERS.period,
-      };
+      });
     } catch { return DEFAULT_FILTERS; }
   });
   const [plants, setPlants] = useState<string[]>(["All Plant"]);
@@ -107,13 +107,16 @@ export default function YieldPage() {
 
   // Overview needs both stages; a stage tab only its own. The order list only in the open stage tab.
   const bulk = authed && part === "bulk";
-  const up = useYieldUpstream(filters, dims, grain, bulk && tab !== "downstream");
-  const dn = useYieldDownstream(filters, dims, grain, bulk && tab !== "upstream");
+  // Overview offers only Line · Order type · Consumption source: a SKU group / Packing type / product filter set on a
+  // stage tab stays saved for that tab but does not filter Overview, where it is not shown (2026-12-18)
+  const viewDims: YieldDims = tab === "overview" ? { line: dims.line, orderType: dims.orderType, source: dims.source } : dims;
+  const up = useYieldUpstream(filters, viewDims, grain, bulk && tab !== "downstream");
+  const dn = useYieldDownstream(filters, viewDims, grain, bulk && tab !== "upstream");
   const stage: YieldStage = tab === "downstream" ? "downstream" : "upstream";
   const orders = useYieldOrders(stage, filters, dims, pick, listQuery, bulk && tab !== "overview");
   const drawerPick: YieldPick | null = drawer ? { dim: "check", value: drawer.def.key, label: drawer.def.label } : null;
   const drawerOrders = useYieldOrders(drawer?.stage ?? "upstream", filters, dims, drawerPick, drawerQuery, !!drawer);
-  const options = useYieldOptions(filters, dims, authed);
+  const options = useYieldOptions(filters, viewDims, authed);
 
   if (status === "loading") {
     return (
@@ -125,7 +128,7 @@ export default function YieldPage() {
 
   const failed = part === "bulk" && ((tab !== "downstream" && up.error && !up.data) || (tab !== "upstream" && dn.error && !dn.data));
   const tabProps = {
-    filters, dims,
+    filters, dims: viewDims,
     grain, onGrain: setGrain, pick, onPick,
     orders: orders.data, ordersLoading: orders.loading, query: listQuery, onQuery: setListQuery,
     csvUrl: ordersUrl(stage, filters, dims, pick, listQuery, true),

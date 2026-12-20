@@ -8,7 +8,7 @@ import { useI18n } from "@/lib/ui/i18n";
 import { useRouter } from "next/navigation";
 import { Gauge, Zap, Users } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { Header } from "@/components/layout/Header";
+import { Header, withFreshPresetDates } from "@/components/layout/Header";
 import { SecurityOverlay } from "@/components/layout/SecurityOverlay";
 import { TrendChart } from "@/components/overview/TrendChart";
 import { SkeletonCard } from "@/components/layout/SkeletonCard";
@@ -141,7 +141,7 @@ export default function DashboardPage() {
     };
     try {
       const stored = localStorage.getItem("ct-filters");
-      return stored ? { ...defaults, ...JSON.parse(stored) } : defaults;
+      return stored ? withFreshPresetDates({ ...defaults, ...JSON.parse(stored) }) : defaults;
     } catch { return defaults; }
   });
   const [refreshCount,  setRefreshCount]  = useState(0);

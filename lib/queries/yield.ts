@@ -166,6 +166,12 @@ function orders(stage: YieldStage, f: QueryFilters, d: YieldDims = {}) {
 
 /** Cross-filter predicate on the order source columns. Unknown values select nothing rather than everything. */
 function pickWhere(stage: YieldStage, pick: YieldPick | null): { sql: string; binds: unknown[] } {
+  const base = pickWhereBase(stage, pick);
+  // A click in a DIRECT / REFILL view keeps that packing type (downstream only)
+  if (!pick?.flow || pick.dim === "flow" || stage !== "downstream") return base;
+  return { sql: `${base.sql} AND FLOW = ?`, binds: [...base.binds, pick.flow] };
+}
+function pickWhereBase(stage: YieldStage, pick: YieldPick | null): { sql: string; binds: unknown[] } {
   if (!pick) return { sql: "", binds: [] };
   switch (pick.dim) {
     case "period":

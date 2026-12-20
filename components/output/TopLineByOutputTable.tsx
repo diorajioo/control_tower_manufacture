@@ -30,11 +30,14 @@ export function TopLineByOutputTable({ filters, metric, pick, onPick }: {
     setLoading(true);
     const params = outputParams(filters, pick, "line");
     params.set("metric", metric);
+    // Stale-response guard: a slower earlier response must not land after the current filter's (2026-12-18)
+    let cancelled = false;
     fetch(withBase(`/api/dashboard/output-line?${params}`))
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setRows(d?.lines ?? []))
-      .catch(() => setRows([]))
-      .finally(() => setLoading(false));
+      .then((d) => { if (!cancelled) setRows(d?.lines ?? []); })
+      .catch(() => { if (!cancelled) setRows([]); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [filters.plant, filters.startDate, filters.endDate, filters.period, dimsKey(filters.out), metric, pick]);
 
   const lineOptions = useMemo(

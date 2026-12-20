@@ -110,10 +110,13 @@ export function OutputMixRow({ filters, metric, pick, onPick, hideSku }: {
     const sp = outputParams(filters, pick, []);
     sp.set("dim", dim); sp.set("part", "skus"); sp.set("metric", metric);
     const get = (p: URLSearchParams) => fetch(withBase(`/api/dashboard/output-mix?${p}`)).then((r) => (r.ok ? r.json() : Promise.reject()));
+    // Stale-response guard: a slower earlier response must not land after the current filter's (2026-12-18)
+    let cancelled = false;
     Promise.all([get(gp), get(sp)])
-      .then(([g, k]) => { setGroups(g.groups ?? []); setSkus(k.skus ?? []); })
-      .catch(() => { setError(true); setGroups([]); setSkus([]); })
-      .finally(() => setLoading(false));
+      .then(([g, k]) => { if (!cancelled) { setGroups(g.groups ?? []); setSkus(k.skus ?? []); } })
+      .catch(() => { if (!cancelled) { setError(true); setGroups([]); setSkus([]); } })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [filters.plant, filters.startDate, filters.endDate, filters.period, dimsKey(filters.out), metric, dim, pick]);
 
   const { tiles, coverage } = useMemo(() => {

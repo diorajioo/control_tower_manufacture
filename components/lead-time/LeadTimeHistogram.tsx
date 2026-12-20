@@ -85,11 +85,14 @@ export function LeadTimeHistogram({ filters, basis, metric, unit, detailHref = "
     params.set("metric", metric);
     if (filters.period) params.set("period", filters.period);
     setLoading(true);
+    // Stale-response guard: a slower earlier response must not land after the current filter's (2026-12-18)
+    let cancelled = false;
     fetch(withBase(`/api/lead-time/distribution?${params.toString()}`))
       .then((r) => r.json())
-      .then((d: DistResponse) => setData(d))
-      .catch(() => setData(null))
-      .finally(() => setLoading(false));
+      .then((d: DistResponse) => { if (!cancelled) setData(d); })
+      .catch(() => { if (!cancelled) setData(null); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.plant, filters.startDate, filters.endDate, filters.period, lt, basis, metric, refreshKey]);
 

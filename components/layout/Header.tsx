@@ -63,6 +63,18 @@ const PERIOD_PRESETS = [
   { key: "Custom",     label: "Custom Range",       getValue: () => ({ start: "", end: "" }) },
 ];
 
+/**
+ * Saved Header filters (`ct-filters`) keep the dates of the day they were applied. A preset (YTD, This Month…)
+ * must run to today when the page is reopened, or charts fed from client dates stop at the old end date while the
+ * server resolves the preset to today (2026-12-18). Custom ranges are kept as saved.
+ */
+export function withFreshPresetDates<T extends { startDate: string; endDate: string; period?: string }>(f: T): T {
+  const p = PERIOD_PRESETS.find((x) => x.key === f.period && x.key !== "Custom");
+  if (!p) return f;
+  const { start, end } = p.getValue();
+  return { ...f, startDate: start, endDate: end };
+}
+
 // Available resolutions per period
 const PERIOD_RESOLUTIONS: Record<string, string[]> = {
   YTD:        ["Daily", "Weekly", "Monthly"],

@@ -132,7 +132,7 @@ export function YieldTrendChart({ series, grain, onGrain, loading, toggle, pick,
   const content = (
     <>
       {empty ? (loading ? <Skeleton height={bare ? 160 : height} /> : <EmptyNote height={bare ? 160 : height} />) : (
-        <Fade depKey={`${grain}|${series.map((s) => s.id).join(",")}|${dates.length}|${dates[0]}|${w.mode}`} className={bare ? "flex-1 min-h-0 flex flex-col" : undefined}>
+        <Fade depKey={`${grain}|${series.map((s) => `${s.id}:${s.points.reduce((t, p) => t + (p.lossKg || 0), 0).toFixed(0)}`).join(",")}|${dates.length}|${dates[0]}|${w.mode}`} className={bare ? "flex-1 min-h-0 flex flex-col" : undefined}>
           <div ref={plotRef} style={{ ...plotStyle, opacity: loading ? 0.45 : 1, transition: "opacity 0.18s ease" }} className={onPick ? "[&_svg_rect]:cursor-pointer" : undefined}>
             <ResponsiveBar<Row>
               data={data}

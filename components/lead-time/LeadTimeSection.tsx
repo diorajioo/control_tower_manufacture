@@ -71,7 +71,8 @@ export function LeadTimeSection({ kpi, loading, plantLT, stageStd, stageLoading,
 
   // Card trend / sparkline / PO count and both donuts follow PO Created / Released and Gross / Nett
   // (/api/lead-time/analysis, same data as the Lead Time page); the KPI snapshot is PO Created only.
-  const { data: analysis, loading: analysisLoading } = useLtAnalysis(tacticalFilters, ltBasis, measure);
+  // A clicked plant row (plant table) narrows the card and donuts too, like the histogram and Pareto (2026-12-18)
+  const { data: analysis, loading: analysisLoading } = useLtAnalysis(plantFilters, ltBasis, measure);
   // Toggle / filter refetch: cards and donuts keep the old values at 45% until the new ones land
   const cardsRefetching = !loading && (analysisLoading || !!stageLoading);
 
@@ -79,8 +80,9 @@ export function LeadTimeSection({ kpi, loading, plantLT, stageStd, stageLoading,
   const c = comp ? { vaDays: comp.va, nnvaDays: comp.nnva, unvaDays: comp.unva } : kpi?.leadTime.composition;
   // Network values from plantLT (getLeadTimeByPlant, per PO, gross follows ltBasis); nett does not depend on the basis
   const networkRow = plantLT?.plants.find((p) => p.plant === null);
-  const gross = networkRow?.gross ?? kpi?.leadTime.grossDays;
-  const nett = networkRow?.nett ?? kpi?.leadTime.nettDays;
+  const shownRow = (selectedPlant && plantLT?.plants.find((p) => p.plant === selectedPlant)) || networkRow;
+  const gross = shownRow?.gross ?? kpi?.leadTime.grossDays;
+  const nett = shownRow?.nett ?? kpi?.leadTime.nettDays;
   const maxGross = kpi?.leadTime.maxGrossDays ?? 0;
   const poCount = analysis?.gross.poCount ?? kpi?.leadTime.poCount ?? 0;
   // PO & approval = gross share of the PO stage (PO Created only — it is ~0 from PO Released)

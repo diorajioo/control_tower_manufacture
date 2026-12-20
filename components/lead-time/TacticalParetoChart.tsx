@@ -45,7 +45,7 @@ const paretoSeq = (stage: string) => {
 };
 
 export function TacticalParetoChart({
-  filters, stageStd, stageLoading, unit = "days", onlyActivity, detailHref = "/lead-time?tab=pareto",
+  filters, stageStd, stageLoading, unit = "days", onlyActivities, detailHref = "/lead-time?tab=pareto",
   showExtendedFilters = false, scope = "created", metric = "gross", refreshKey = 0,
 }: {
   filters: TacticalFilters; stageStd: StageStdPoint[]; stageLoading: boolean; unit?: LtUnit;
@@ -53,8 +53,8 @@ export function TacticalParetoChart({
   scope?: "created" | "released";
   metric?: "gross" | "nett";
   refreshKey?: number;
-  /** Show only this ACTIVITY (Lead Time page Activity filter) */
-  onlyActivity?: string;
+  /** Show only these ACTIVITY codes (Lead Time page Activity filter) */
+  onlyActivities?: string[];
   /** "Open detail →" link; null hides it (already on the detail page) */
   detailHref?: string | null;
   /** Show extra category + WIP toggles (Lead Time Analysis tab) */
@@ -84,11 +84,14 @@ export function TacticalParetoChart({
     params.set("metric", metric);
     dimsToParams(filters.lt, params);
     setLoading(true);
+    // Stale-response guard: a slower earlier response must not land after the current filter's (2026-12-18)
+    let cancelled = false;
     fetch(withBase(`/api/lead-time/charts?${params}`))
       .then(r => r.json())
-      .then(d => setRawStages(d.stages ?? null))
-      .catch(() => setRawStages(null))
-      .finally(() => setLoading(false));
+      .then(d => { if (!cancelled) setRawStages(d.stages ?? null); })
+      .catch(() => { if (!cancelled) setRawStages(null); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.plant, filters.startDate, filters.endDate, filters.period, dimsKey(filters.lt), scope, metric, refreshKey]);
 
@@ -102,7 +105,7 @@ export function TacticalParetoChart({
 
   const rows = useMemo((): ParetoRow[] => {
     const src = (rawStages ?? []).filter((r) => {
-      if (onlyActivity && r.activity !== onlyActivity) return false;
+      if (onlyActivities?.length && !onlyActivities.includes(r.activity)) return false;
       // "Tahap" = exclude WIP rows; "Tahap dan WIP" = include (default)
       if (showExtendedFilters && wip === "tahap" && r.stage === "WIP") return false;
       // Category filter: only rows of the selected category
@@ -153,7 +156,7 @@ export function TacticalParetoChart({
     for (const r of list) { run += r.total; r.cumPct = grand > 0 ? (run / grand) * 100 : 0; }
     return list;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rawStages, group, sort, f, onlyActivity, wip, categoryFilter, showExtendedFilters]);
+  }, [rawStages, group, sort, f, onlyActivities, wip, categoryFilter, showExtendedFilters]);
 
   const CumulativeLayer = useCallback(({ bars, innerWidth, innerHeight }: BarCustomLayerProps<ParetoRow>) => {
     const centers = new Map<string, number>();
@@ -267,7 +270,7 @@ export function TacticalParetoChart({
       ) : rows.length === 0 ? (
         <div className="h-[280px] flex items-center justify-center text-[11px] text-gray-400">No data for selected period</div>
       ) : (
-        <Fade depKey={`${group}|${sort}|${unit}|${scope}|${metric}|${wip}|${categoryFilter}|${rows.length}|${rows[0]?.stage}`}>
+        <Fade depKey={`${group}|${sort}|${unit}|${scope}|${metric}|${wip}|${categoryFilter}|${filters.plant}|${filters.period}|${filters.startDate}|${filters.endDate}|${dimsKey(filters.lt)}|${onlyActivities?.join(",")}|${rows.length}|${rows[0]?.stage}`}>
         {/* Fades on Group Process / Process, Par / Seq, WIP, category, unit and new data */}
         <div style={{ height: group === "process" ? 336 : 280, position: "relative" }} onMouseLeave={() => setCumHover(null)}>
           <ResponsiveBar<ParetoRow>

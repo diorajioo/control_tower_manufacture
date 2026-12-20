@@ -93,6 +93,8 @@ interface ScatterFilters {
   /** Lead Time page Scope / Basis (gross starts at PO Created or Released; gross or nett average) */
   scope?: "created" | "released";
   metric?: "gross" | "nett";
+  /** Lead Time page Unit (the API sends days) */
+  unit?: "days" | "hours";
   refreshKey?: number;
 }
 
@@ -142,14 +144,16 @@ export function LeadTimeSkuScatter({ filters }: { filters?: ScatterFilters }) {
   // (refetchStyle) with a spinner by the title — never a blank plot while loading.
   const displayed = data ?? [];
 
+  const f = filters?.unit === "hours" ? 24 : 1;
+  const u = filters?.unit === "hours" ? "hours" : "days";
   const points = useMemo(
-    () => displayed.map((s) => ({ x: s.poCount, y: s.days, label: s.label })),
-    [displayed],
+    () => displayed.map((s) => ({ x: s.poCount, y: s.days * f, label: s.label })),
+    [displayed, f],
   );
 
   const dimLabel = DIM_OPTIONS.find((o) => o.value === dim)?.label ?? "SKU";
   const info = dim === "sku"
-    ? "SKUs with fewer than 100 completed POs in the selected period are shown. SKUs with 100+ POs are few outliers that would compress the rest of the chart."
+    ? `Average ${filters?.metric === "nett" ? "nett" : "gross"} lead time vs PO count per SKU. SKUs with fewer than 100 completed POs in the selected period are shown. SKUs with 100+ POs are few outliers that would compress the rest of the chart.`
     : `Average ${filters?.metric === "nett" ? "nett" : "gross"} lead time vs PO count per ${dimLabel}.`;
 
   return (
@@ -183,6 +187,7 @@ export function LeadTimeSkuScatter({ filters }: { filters?: ScatterFilters }) {
       </p>
 
       {/* Old points dimmed while the next set loads */}
+      <Fade depKey={`${dim}|${filters?.scope}|${filters?.metric}|${u}|${points.length}|${points[0]?.y}`}>
       <div style={{ height: 262, ...refetchStyle(loading && points.length > 0) }}>
         {points.length === 0 && !loading ? (
           <EmptyState loading={false} />
@@ -204,7 +209,7 @@ export function LeadTimeSkuScatter({ filters }: { filters?: ScatterFilters }) {
             }}
             axisLeft={{
               tickSize: 0, tickPadding: 6, tickValues: 6,
-              legend: "Lead time (days)", legendOffset: -42, legendPosition: "middle",
+              legend: `Lead time (${u})`, legendOffset: -42, legendPosition: "middle",
             }}
             tooltip={({ node }) => {
               const d = node.data as { x: number; y: number; label: string };
@@ -212,7 +217,7 @@ export function LeadTimeSkuScatter({ filters }: { filters?: ScatterFilters }) {
                 <LineTooltip
                   title={d.label}
                   rows={[
-                    { label: "Lead time", value: d.y.toFixed(1), unit: "days" },
+                    { label: "Lead time", value: d.y.toFixed(1), unit: u },
                     { label: "POs completed", value: d.x.toLocaleString("en-US") },
                   ]}
                 />
@@ -221,6 +226,7 @@ export function LeadTimeSkuScatter({ filters }: { filters?: ScatterFilters }) {
           />
         )}
       </div>
+      </Fade>
     </div>
   );
 }

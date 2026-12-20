@@ -34,16 +34,19 @@ export function OutputPoTable({ filters, metric, pick }: {
     // PO table follows the global filters and pick, but owns nothing (always passes pick through)
     const params = outputParams(filters, pick, []);
     params.set("metric", metric);
+    // Stale-response guard: a slower earlier response must not land after the current filter's (2026-12-18)
+    let cancelled = false;
     fetch(withBase(`/api/output/po-list?${params}`))
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setRows(
+      .then((d) => !cancelled && setRows(
         (d?.pos ?? []).map((r: { qty: number; theoQty: number | null } & Record<string, unknown>) => ({
           ...r,
           gap: r.theoQty != null ? r.qty - r.theoQty : null,
         } as PoRow)),
       ))
-      .catch(() => setRows([]))
-      .finally(() => setLoading(false));
+      .catch(() => { if (!cancelled) setRows([]); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [filters.plant, filters.startDate, filters.endDate, filters.period, dimsKey(filters.out), metric, pick]);
 
   const plantOptions = useMemo(

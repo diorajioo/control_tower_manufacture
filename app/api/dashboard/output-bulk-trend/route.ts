@@ -5,13 +5,13 @@ import { unstable_cache } from "next/cache";
 import { authOptions } from "@/lib/auth/auth";
 import { getBulkOutputTrend } from "@/lib/queries";
 import { parseOutputSel } from "@/lib/output/outputSel";
-import { dimsFromParams, dimsKey } from "@/lib/output/outputDims";
+import { dimsFromKey, dimsFromParams, dimsKey } from "@/lib/output/outputDims";
 
 // Tactical → Output trend bars when FG / Bulk = Bulk: realized vs theoretical kg per month / week.
 // Follows the header filters, the Output cross-filter and the filter card dims.
 async function run(plant: string, startDate: string, endDate: string, period: string, grain: "week" | "month", fdim: string, fval: string, dimsJson: string) {
   const sel = parseOutputSel(new URLSearchParams(fdim ? { fdim, fval } : {}));
-  const dims = dimsJson ? JSON.parse(dimsJson) : undefined;
+  const dims = dimsFromKey(dimsJson); // dimsKey() is an array of {key, values}, not an OutputDims object
   const rows = await getBulkOutputTrend({ plant, startDate, endDate, period: period || undefined }, grain, sel, dims);
   return {
     series: rows.map((r) => ({
@@ -22,7 +22,7 @@ async function run(plant: string, startDate: string, endDate: string, period: st
   };
 }
 
-const cached = unstable_cache(run, ["output-bulk-trend-v5"], { revalidate: 3600, tags: ["kpi"] });
+const cached = unstable_cache(run, ["output-bulk-trend-v6"], { revalidate: 3600, tags: ["kpi"] });
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
