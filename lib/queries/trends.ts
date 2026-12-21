@@ -28,7 +28,7 @@ export async function getOEEWeekly(filters: QueryFilters) {
     FROM DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES
     WHERE ${datePred}
       AND OEE_SCORE_VALUE > 0
-      AND COALESCE(FACTORY_ID, '') <> ''  -- ClickHouse stores a missing factory as '', Snowflake as NULL
+      AND COALESCE(FACTORY_ID, '') <> ''
       ${plantSql}
     GROUP BY 1
     ORDER BY 1
@@ -285,7 +285,7 @@ export async function getTrendKPIByPlant(
         FROM DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES
         WHERE ${oeeDatePred}
           AND OEE_SCORE_VALUE > 0
-          AND COALESCE(FACTORY_ID, '') <> ''  -- ClickHouse stores a missing factory as '', Snowflake as NULL
+          AND COALESCE(FACTORY_ID, '') <> ''
           ${oeePlantSql}
         GROUP BY GROUPING SETS ((DATE_TRUNC('${unit}', ${prodDate("START_TIMESTAMP")}::DATE), FACTORY_ID),
                                 (DATE_TRUNC('${unit}', ${prodDate("START_TIMESTAMP")}::DATE)))

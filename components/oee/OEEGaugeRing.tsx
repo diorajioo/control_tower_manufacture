@@ -6,15 +6,15 @@
 const OEE_TARGET = 65;
 
 const RINGS = [
-  { key: "quality",      label: "Quality",      color: "#17b26a", r: 78 },
-  { key: "performance",  label: "Performance",  color: "#f59e0b", r: 60 },
-  { key: "availability", label: "Availability", color: "#d92d20", r: 42 },
-  { key: "oee",          label: "OEE",          color: "#1E4076", r: 24 },
+  { key: "quality",      label: "Quality",      color: "#17b26a", r: 90 },
+  { key: "performance",  label: "Performance",  color: "#f59e0b", r: 72 },
+  { key: "availability", label: "Availability", color: "#d92d20", r: 54 },
+  { key: "oee",          label: "OEE",          color: "#1E4076", r: 36 },
 ] as const;
 
-const SW = 13; // stroke width for each ring
-const CX = 90, CY = 86;
-const W = 180, H = 190;
+const SW = 13;
+const CX = 100, CY = 100;
+const W = 200, H = 200;
 
 function arc(r: number, pct: number) {
   const c = 2 * Math.PI * r;
@@ -30,11 +30,11 @@ export function OEEGaugeRing({
   const vals: Record<string, number> = { oee, availability, performance, quality };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, fontFamily: "Lato, sans-serif" }}>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ maxWidth: 220, flexShrink: 0 }}>
         {/* Target tick at 65% — only on the OEE (innermost) ring */}
         {!noData && (() => {
-          const r = 24;
+          const r = 36;
           const angle = ((OEE_TARGET / 100) * 2 * Math.PI) - Math.PI / 2;
           const inner = r - SW / 2 - 2, outer = r + SW / 2 + 2;
           return (
@@ -71,7 +71,7 @@ export function OEEGaugeRing({
         <text
           x={CX} y={CY - 6}
           textAnchor="middle" dominantBaseline="middle"
-          fontSize={22} fontWeight={700} fontFamily="Lato, sans-serif"
+          fontSize={22} fontWeight={700} fontFamily="inherit"
           fill={noData ? "#d0d5dd" : "#101828"}
           style={{ fontVariantNumeric: "tabular-nums" }}
         >
@@ -80,7 +80,7 @@ export function OEEGaugeRing({
         <text
           x={CX} y={CY + 13}
           textAnchor="middle"
-          fontSize={10} fill="#98a2b3" fontFamily="Lato, sans-serif"
+          fontSize={10} fill="#98a2b3" fontFamily="inherit"
         >
           OEE %
         </text>

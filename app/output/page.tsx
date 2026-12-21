@@ -3,7 +3,7 @@
 import { withBase } from "@/lib/basePath";
 import { Spinner, refetchStyle } from "@/components/ui/Loading";
 import { prodToday, prodYearStart } from "@/lib/kpi/productionDay";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -23,6 +23,8 @@ import { OutputPoTable } from "@/components/output/OutputPoTable";
 import { OutputFilterCard } from "@/components/output/OutputFilterCard";
 import { StickyFilterBar } from "@/components/ui/StickyFilterBar";
 import { type OutputDims } from "@/lib/output/outputDims";
+import { PageAISummary } from "@/components/overview/PageAISummary";
+import { outputInsightLines } from "@/lib/output/outputInsight";
 
 // Product attributes shared by FG and Bulk rows; PO, SKU, line, activity, line category and SKU group are not
 // (different POs, codes and lines), so those are dropped when the FG / Bulk toggle changes.
@@ -118,6 +120,11 @@ export default function OutputPage() {
 
   const cardsLoading = (fgStats.loading && !fgStats.data) || (bulkStats.loading && !bulkStats.data);
 
+  // AI Summary facts — computed from loaded stats; cache key includes metric toggle
+  const aiFilterKey = `${filters.plant}|${filters.startDate}|${filters.endDate}|${filters.period}|${metric}`;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const aiLines = useMemo(() => outputInsightLines(fgStats.data ?? null, bulkStats.data ?? null), [fgStats.data, bulkStats.data]);
+
   return (
     <div className="flex h-screen overflow-hidden bg-[#F7F8FA]">
       <Sidebar />
@@ -148,6 +155,13 @@ export default function OutputPage() {
         />
 
         <main className="flex-1 overflow-y-auto min-h-0 px-5 py-4 flex flex-col gap-4">
+          <PageAISummary
+            pageId="output"
+            lines={aiLines}
+            filterKey={aiFilterKey}
+            ready={!cardsLoading && (!!fgStats.data || !!bulkStats.data)}
+            dataLoading={fgStats.loading || bulkStats.loading}
+          />
 
           <StickyFilterBar>
             <OutputFilterCard

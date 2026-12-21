@@ -152,7 +152,7 @@ function OEETrendChart({ filters }: { filters: TacticalFilters | undefined }) {
         <ResponsiveLine
           {...LINE_DEFAULTS}
           data={series.map((s) => ({ ...s, color: isolatedColor(s.color, s.id, hovered) }))}
-          yScale={{ type: "linear", min: 0, max: 100, stacked: false }}
+          yScale={{ type: "linear", min: 0, max: "auto", stacked: false }}
           axisLeft={{
             tickSize: 0, tickPadding: 10, tickValues: 5,
             format: (v: string | number | Date) => `${Number(v)}%`,
@@ -161,7 +161,7 @@ function OEETrendChart({ filters }: { filters: TacticalFilters | undefined }) {
             tickSize: 0, tickPadding: 8,
             tickValues: grain === "month" ? xs : evenWeekTicks(xs),
           }}
-          margin={{ top: 10, right: 28, bottom: 26, left: 40 }}
+          margin={{ top: 16, right: 44, bottom: 26, left: 40 }}
           onMouseMove={(point: unknown) => {
             const p = point as { data?: { x?: unknown }; seriesId?: unknown };
             activeXRef.current = String(p.data?.x ?? "");
@@ -228,7 +228,7 @@ function LossPerPlant({ byPlant, loading }: {
   return (
     <div className="bg-white rounded-lg p-3 border border-[#EBEBEB] flex flex-col min-w-0">
       <div className="flex items-center justify-between mb-2">
-        <span className="text-[11.5px] font-bold text-slate-500 uppercase tracking-[0.08em] leading-none">
+        <span className="text-[11.5px] font-bold text-slate-500 uppercase tracking-[0.06em] leading-none">
           Loss per Plant
         </span>
         <span className="text-[11px] bg-[#EEF4FB] text-[#16305C] px-2.5 py-0.5 rounded-full font-semibold tracking-tight">
@@ -238,7 +238,7 @@ function LossPerPlant({ byPlant, loading }: {
 
       <Fade depKey={JSON.stringify(data)}>
         {loading ? (
-          <div className="animate-pulse bg-slate-100 rounded flex-1" style={{ height: 180 }} />
+          <SkeletonBlock height={180} />
         ) : noData ? (
           <div className="flex items-center justify-center text-[11px] text-gray-300" style={{ height: 180 }}>
             No plant data available
@@ -263,11 +263,11 @@ function LossPerPlant({ byPlant, loading }: {
                 format: (v) => `${v}%`,
               }}
               theme={{
-                text: { fontFamily: "Lato, sans-serif" },
+                text: { fontFamily: "inherit" },
                 axis: {
                   ticks: {
                     line: { strokeWidth: 0 },
-                    text: { fill: "#a0a6b1", fontSize: 10, fontFamily: "Lato, sans-serif" },
+                    text: { fill: "#a0a6b1", fontSize: 10, fontFamily: "inherit" },
                   },
                   domain: { line: { strokeWidth: 0 } },
                 },
@@ -404,9 +404,9 @@ function LossTree({ oee, availability, performance, quality, noData, loading = f
   ];
 
   return (
-    <div className="bg-white rounded-lg p-3 border border-[#EBEBEB] flex flex-col min-w-0" style={{ fontFamily: "Lato, sans-serif" }}>
+    <div className="bg-white rounded-lg p-3 border border-[#EBEBEB] flex flex-col min-w-0">
       <div className="flex items-center justify-between mb-3">
-        <span className="text-[11.5px] font-bold text-slate-500 uppercase tracking-[0.08em] leading-none">
+        <span className="text-[11.5px] font-bold text-slate-500 uppercase tracking-[0.06em] leading-none">
           Loss Tree
         </span>
         <span className="flex items-center gap-2 text-[9.5px] text-slate-400">
@@ -421,46 +421,57 @@ function LossTree({ oee, availability, performance, quality, noData, loading = f
           No OEE data available
         </div>
       ) : (
-        <div className="flex flex-col gap-3" style={refetchStyle(loading)}>
-          {nodes.map((node) => (
-            <div key={node.label}>
-              {/* Top-level row */}
-              <div className="flex items-center gap-2">
-                <span style={{
-                  display: "inline-block", width: 10, height: 10,
-                  borderRadius: 2, background: node.color, flexShrink: 0,
-                }} />
-                <span className="text-[11px] font-semibold text-slate-700" style={{ width: 148, flexShrink: 0 }}>
-                  {node.label}
-                </span>
-                <LossBar value={node.value} color={node.color} />
-                <span className="text-[11px] font-bold tabular-nums" style={{ color: node.color, width: 44, textAlign: "right", flexShrink: 0 }}>
-                  {node.value.toFixed(1)}%
-                </span>
-              </div>
-
-              {/* Children */}
-              {node.children && node.children.length > 0 && (
-                <div className="flex flex-col gap-1 mt-1 pl-5">
-                  {node.children.map((child) => (
-                    <div key={child.label} className="flex items-center gap-2">
-                      <span className="text-[9.5px] text-slate-400 shrink-0" style={{ width: 14 }}>└</span>
-                      <span className="text-[9.5px] text-slate-500" style={{ width: 130, flexShrink: 0 }}>
-                        {child.label}
-                      </span>
-                      {child.hours != null ? (
-                        <span className="text-[9.5px] font-semibold text-slate-600 tabular-nums">
-                          {child.hours >= 1 ? `${Math.round(child.hours).toLocaleString()} h` : "< 1 h"}
-                        </span>
-                      ) : (
-                        <span className="text-[9px] text-slate-300 italic">{child.note}</span>
-                      )}
-                    </div>
-                  ))}
+        <div className="flex flex-col gap-2.5" style={refetchStyle(loading)}>
+          {nodes.map((node) => {
+            const childTotal = (node.children ?? []).reduce((s, c) => s + (c.hours ?? 0), 0);
+            return (
+              <div key={node.label}>
+                {/* Top-level row */}
+                <div className="flex items-center gap-2">
+                  <span style={{
+                    display: "inline-block", width: 10, height: 10,
+                    borderRadius: 2, background: node.color, flexShrink: 0,
+                  }} />
+                  <span className="text-[11px] font-semibold text-slate-700 flex-1 min-w-0">
+                    {node.label}
+                  </span>
+                  <LossBar value={node.value} color={node.color} />
+                  <span className="text-[11px] font-bold tabular-nums" style={{ color: node.color, width: 44, textAlign: "right", flexShrink: 0 }}>
+                    {node.value.toFixed(1)}%
+                  </span>
                 </div>
-              )}
-            </div>
-          ))}
+
+                {/* Children — border-l connector, proportion bar, right-aligned hours */}
+                {node.children && node.children.length > 0 && (
+                  <div className="mt-1 ml-3 pl-3 border-l border-slate-100 flex flex-col gap-0.5">
+                    {node.children.map((child) => {
+                      const pct = child.hours != null && childTotal > 0
+                        ? (child.hours / childTotal) * 100 : 0;
+                      return (
+                        <div key={child.label} className="flex items-center gap-2 py-px">
+                          <span className="text-[9.5px] text-slate-500 flex-1 min-w-0 truncate">
+                            {child.label}
+                          </span>
+                          {child.hours != null ? (
+                            <>
+                              <div style={{ width: 44, height: 4, borderRadius: 2, background: "#e2e8f0", flexShrink: 0 }}>
+                                <div style={{ height: "100%", borderRadius: 2, background: node.color, width: `${pct}%` }} />
+                              </div>
+                              <span className="text-[9.5px] font-bold text-slate-600 tabular-nums" style={{ width: 72, textAlign: "right", flexShrink: 0 }}>
+                                {child.hours >= 1 ? `${Math.round(child.hours).toLocaleString()} h` : "< 1 h"}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-[9px] text-slate-400 italic">{child.note}</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
 
           <div className="text-[9px] text-slate-300 mt-1">
             Hours from DETAIL_LOSS_ANATOMY · Loading = Availability · Performance = Performance

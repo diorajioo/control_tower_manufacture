@@ -65,7 +65,7 @@ const fetchTrendByPeriod = unstable_cache(
     const { startDate, endDate } = resolvePeriodDates(period);
     return runTrendQuery(plant, startDate, endDate, kpiType, period, grain, fdim ? { dim: fdim, value: fval } as OutputSel : null, outDimsKey);
   },
-  ["trends-by-period-v16"],
+  ["trends-by-period-v18"],
   { revalidate: 3600, tags: ["trends"] }
 );
 
@@ -74,7 +74,7 @@ const fetchTrendByDates = unstable_cache(
   async (plant: string, startDate: string, endDate: string, kpiType: string, grain: TrendGrain, fdim = "", fval = "", outDimsKey = "") => {
     return runTrendQuery(plant, startDate, endDate, kpiType, undefined, grain, fdim ? { dim: fdim, value: fval } as OutputSel : null, outDimsKey);
   },
-  ["trends-by-dates-v16"],
+  ["trends-by-dates-v18"],
   { revalidate: 3600, tags: ["trends"] }
 );
 

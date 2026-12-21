@@ -37,6 +37,8 @@ import { LEAD_TIME_TARGET_DAYS } from "@/lib/lead-time/leadTimeDefinition";
 import { trackFilterApplied, trackTabSwitched } from "@/lib/analytics/events";
 import { cn } from "@/lib/ui/utils";
 import { useT, type TranslationKey } from "@/lib/ui/i18n";
+import { PageAISummary } from "@/components/overview/PageAISummary";
+import { ltInsightLines } from "@/lib/lead-time/ltInsight";
 
 type BaseFilters = { plant: string; startDate: string; endDate: string; period: string };
 
@@ -140,6 +142,10 @@ export default function LeadTimePage() {
   const [selectedPlant, setSelectedPlant] = useState<string | null>(null);
   useEffect(() => { setSelectedPlant(null); }, [poBinReset]);
 
+  // AI Summary: fact lines computed from analysis data (analysis tab only); cache key includes scope
+  const aiFilterKey = `${filters.plant}|${filters.startDate}|${filters.endDate}|${filters.period}|${scope}`;
+  const aiLines = useMemo(() => analysis.data ? ltInsightLines(analysis.data) : [], [analysis.data]);
+
   if (status === "loading") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F7F8FA]">
@@ -197,6 +203,13 @@ export default function LeadTimePage() {
         />
 
         <main className="flex-1 overflow-y-auto min-h-0 px-5 py-4 flex flex-col gap-3.5">
+          <PageAISummary
+            pageId="leadtime"
+            lines={aiLines}
+            filterKey={aiFilterKey}
+            ready={!analysis.loading && !!analysis.data}
+            dataLoading={analysis.loading}
+          />
           <StickyFilterBar>
             <LeadTimeFilterCard
               base={filters}
