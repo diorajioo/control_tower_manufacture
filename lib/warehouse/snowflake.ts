@@ -17,6 +17,7 @@ const TABLE_ALLOWLIST = new Set([
   "MIGRATION.INFORMATION_SCHEMA.COLUMNS",
   // OEE (AUK IoT) — Snowflake-only by choice (user rule 2026-12-18), via executeSnowflakeQuery
   "DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES",
+  "DATAMART.SMART_MANUFACTURE.DETAIL_LOSS_ANATOMY",
 ]);
 
 export function assertTablesAllowed(sql: string): void {

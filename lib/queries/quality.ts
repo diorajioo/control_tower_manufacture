@@ -76,22 +76,48 @@ export async function getYieldKPI(filters: QueryFilters) {
 // OEE → DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES (Snowflake-only by choice — user rule 2026-12-18: OEE reads Snowflake, every other metric ClickHouse; real Availability).
 // Source = IoT/AUK system with pre-computed OEE, Availability, Performance, Quality per 15-min interval per machine.
 // OEE_SCORE_VALUE > 0 filters out idle intervals (machines off / no production).
+// LEAST(..., 1.0) caps values that exceed 100% due to data anomalies in the AUK source.
+// FACTORY_ID != '' excludes ~181k ghost rows with an empty string factory ID.
 export async function getOEEByPlant(filters: QueryFilters) {
   const { sql: datePred, binds: dateBinds } = periodDateWhere("START_TIMESTAMP", filters.period, filters.startDate, filters.endDate);
   const { sql: plantSql, binds: plantBindsArr } = oeeFactoryWhere(filters.plant);
   return executeSnowflakeQuery<{ PLANT: string; OEE: number; AVAILABILITY: number; PERFORMANCE: number; QUALITY: number }>(`
     SELECT
       ${FACTORY_TO_PLANT} AS PLANT,
-      AVG(AVAILABILITY_SCORE_VALUE) * 100 AS AVAILABILITY,
-      AVG(PERFORMANCE_SCORE_VALUE)  * 100 AS PERFORMANCE,
-      AVG(QUALITY_SCORE_VALUE)      * 100 AS QUALITY,
-      AVG(OEE_SCORE_VALUE)          * 100 AS OEE
+      LEAST(AVG(AVAILABILITY_SCORE_VALUE), 1.0) * 100 AS AVAILABILITY,
+      LEAST(AVG(PERFORMANCE_SCORE_VALUE),  1.0) * 100 AS PERFORMANCE,
+      LEAST(AVG(QUALITY_SCORE_VALUE),      1.0) * 100 AS QUALITY,
+      LEAST(AVG(OEE_SCORE_VALUE),          1.0) * 100 AS OEE
     FROM DATAMART.SMART_MANUFACTURE.DETAIL_OEE_15_MINUTES
     WHERE ${datePred}
       AND OEE_SCORE_VALUE > 0
-      AND COALESCE(FACTORY_ID, '') <> ''  -- ClickHouse stores a missing factory as '', Snowflake as NULL
+      AND COALESCE(FACTORY_ID, '') <> ''
       ${plantSql}
     GROUP BY FACTORY_ID
     ORDER BY PLANT
   `, [...dateBinds, ...plantBindsArr]);
+}
+
+// OEE Loss Anatomy → DATAMART.SMART_MANUFACTURE.DETAIL_LOSS_ANATOMY (Snowflake-only).
+// OEE_COMPONENT: "Loading" = Availability loss causes, "Performance" = Performance loss causes.
+// Returns top parent issues by hours for LossTree sub-category breakdown.
+export type OEEAnatomyRow = { component: string; parentIssue: string; hours: number };
+
+export async function getOEELossAnatomy(filters: QueryFilters): Promise<OEEAnatomyRow[]> {
+  const { sql: datePred, binds: dateBinds } = periodDateWhere("START_TIMESTAMP", filters.period, filters.startDate, filters.endDate);
+  const { sql: plantSql, binds: plantBindsArr } = oeeFactoryWhere(filters.plant);
+  const rows = await executeSnowflakeQuery<{ COMPONENT: string; PARENT_ISSUE: string; HOURS: number }>(`
+    SELECT
+      OEE_COMPONENT                    AS COMPONENT,
+      PARENT_ISSUE_NAME                AS PARENT_ISSUE,
+      SUM(INTERVAL_IN_SECOND) / 3600.0 AS HOURS
+    FROM DATAMART.SMART_MANUFACTURE.DETAIL_LOSS_ANATOMY
+    WHERE ${datePred}
+      AND FACTORY_ID IS NOT NULL
+      AND FACTORY_ID != ''
+      ${plantSql}
+    GROUP BY OEE_COMPONENT, PARENT_ISSUE_NAME
+    ORDER BY OEE_COMPONENT, HOURS DESC
+  `, [...dateBinds, ...plantBindsArr]);
+  return rows.map((r) => ({ component: r.COMPONENT, parentIssue: r.PARENT_ISSUE, hours: Number(r.HOURS) }));
 }

@@ -314,7 +314,7 @@ type LossNode = {
   label: string;
   value: number;
   color: string;
-  children?: { label: string; note?: string }[];
+  children?: { label: string; hours?: number; note?: string }[];
 };
 
 function LossBar({ value, color, total = 100 }: { value: number; color: string; total?: number }) {
@@ -330,13 +330,38 @@ function LossBar({ value, color, total = 100 }: { value: number; color: string; 
   );
 }
 
-function LossTree({ oee, availability, performance, quality, noData, loading = false }: {
+type AnatomyData = { performance: { label: string; hours: number }[]; availability: { label: string; hours: number }[] };
+
+function LossTree({ oee, availability, performance, quality, noData, loading = false, filters }: {
   oee: number; availability: number; performance: number; quality: number; noData: boolean; loading?: boolean;
+  filters?: TacticalFilters;
 }) {
   const A = availability / 100, P = performance / 100;
   const availLoss = (1 - A) * 100;
   const perfLoss  = A * (1 - P) * 100;
   const qualLoss  = A * P * (1 - quality / 100) * 100;
+
+  const [anatomy, setAnatomy] = useState<AnatomyData | null>(null);
+
+  const fetchKey = filters
+    ? `${filters.plant}|${filters.startDate}|${filters.endDate}|${filters.period ?? ""}`
+    : null;
+
+  useEffect(() => {
+    if (!filters) return;
+    let cancelled = false;
+    const params = new URLSearchParams({ plant: filters.plant, startDate: filters.startDate, endDate: filters.endDate });
+    if (filters.period) params.set("period", filters.period);
+    fetch(withBase(`/api/oee/anatomy?${params}`))
+      .then((r) => r.ok ? r.json() : null)
+      .then((d: AnatomyData | null) => { if (!cancelled && d && !("error" in d)) setAnatomy(d); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fetchKey]);
+
+  const topPerf  = (anatomy?.performance  ?? []).slice(0, 5);
+  const topAvail = (anatomy?.availability ?? []).slice(0, 5);
 
   const nodes: LossNode[] = [
     {
@@ -349,27 +374,31 @@ function LossTree({ oee, availability, performance, quality, noData, loading = f
       label: "Performance Loss",
       value: perfLoss,
       color: "#f59e0b",
-      children: [
-        { label: "Minor Stops",   note: "Detailed data unavailable" },
-        { label: "Speed Losses",  note: "Detailed data unavailable" },
-      ],
+      children: topPerf.length
+        ? topPerf.map((r) => ({ label: r.label, hours: r.hours }))
+        : [
+            { label: "Minor Stops",  note: "Loading…" },
+            { label: "Speed Losses", note: "Loading…" },
+          ],
     },
     {
       label: "Availability Loss",
       value: availLoss,
       color: "#d92d20",
-      children: [
-        { label: "Breakdown Machine", note: "Detailed data unavailable" },
-        { label: "Setup / Changeover", note: "Detailed data unavailable" },
-        { label: "Planned Downtime",  note: "Detailed data unavailable" },
-      ],
+      children: topAvail.length
+        ? topAvail.map((r) => ({ label: r.label, hours: r.hours }))
+        : [
+            { label: "Breakdown Machine",  note: "Loading…" },
+            { label: "Setup / Changeover", note: "Loading…" },
+            { label: "Planned Downtime",   note: "Loading…" },
+          ],
     },
     {
       label: "Quality Loss",
       value: qualLoss,
       color: "#667085",
       children: [
-        { label: "Defects / Rework", note: "Detailed data unavailable" },
+        { label: "Defects / Rework", note: "No data" },
       ],
     },
   ];
@@ -419,7 +448,13 @@ function LossTree({ oee, availability, performance, quality, noData, loading = f
                       <span className="text-[9.5px] text-slate-500" style={{ width: 130, flexShrink: 0 }}>
                         {child.label}
                       </span>
-                      <span className="text-[9px] text-slate-300 italic">{child.note}</span>
+                      {child.hours != null ? (
+                        <span className="text-[9.5px] font-semibold text-slate-600 tabular-nums">
+                          {child.hours >= 1 ? `${Math.round(child.hours).toLocaleString()} h` : "< 1 h"}
+                        </span>
+                      ) : (
+                        <span className="text-[9px] text-slate-300 italic">{child.note}</span>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -428,7 +463,7 @@ function LossTree({ oee, availability, performance, quality, noData, loading = f
           ))}
 
           <div className="text-[9px] text-slate-300 mt-1">
-            Sub-category breakdown requires a dedicated downtime event table (not yet connected).
+            Hours from DETAIL_LOSS_ANATOMY · Loading = Availability · Performance = Performance
           </div>
         </div>
       )}
@@ -517,6 +552,7 @@ export function OEESection({ kpi, loading, tacticalFilters }: OEESectionProps) {
           performance={oee?.performance ?? 0}
           quality={oee?.quality ?? 0}
           noData={noData}
+          filters={tacticalFilters}
         />
       </div>
     </div>
