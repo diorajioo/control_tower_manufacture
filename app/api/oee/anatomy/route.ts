@@ -1,7 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/auth";
-import { withBase } from "@/lib/basePath";
 import { getOEELossAnatomy } from "@/lib/queries/quality";
 import { unstable_cache } from "next/cache";
 
@@ -26,7 +25,7 @@ function cachedAnatomy(plant: string, startDate: string, endDate: string, period
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session) return NextResponse.redirect(withBase("/login"));
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const sp = req.nextUrl.searchParams;
   const plant     = sp.get("plant")     ?? "All Plant";
