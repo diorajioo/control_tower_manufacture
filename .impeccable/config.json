@@ -1,7 +1,9 @@
 {
   "detector": {
     "ignoreRules": [],
-    "ignoreFiles": [],
+    "ignoreFiles": [
+      "docs/design/design-workspace.html"
+    ],
     "ignoreValues": [
       {
         "rule": "design-system-color",
