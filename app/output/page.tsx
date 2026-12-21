@@ -155,14 +155,6 @@ export default function OutputPage() {
         />
 
         <main className="flex-1 overflow-y-auto min-h-0 px-5 py-4 flex flex-col gap-4">
-          <PageAISummary
-            pageId="output"
-            lines={aiLines}
-            filterKey={aiFilterKey}
-            ready={!cardsLoading && (!!fgStats.data || !!bulkStats.data)}
-            dataLoading={fgStats.loading || bulkStats.loading}
-          />
-
           <StickyFilterBar>
             <OutputFilterCard
               base={filters}
@@ -172,6 +164,14 @@ export default function OutputPage() {
               onDims={setDims}
             />
           </StickyFilterBar>
+
+          <PageAISummary
+            pageId="output"
+            lines={aiLines}
+            filterKey={aiFilterKey}
+            ready={!cardsLoading && (!!fgStats.data || !!bulkStats.data)}
+            dataLoading={fgStats.loading || bulkStats.loading}
+          />
 
           {/* ── 4 KPI summary cards (always both FG and Bulk, no pick influence) ── */}
           <div className="grid grid-cols-4 gap-3">

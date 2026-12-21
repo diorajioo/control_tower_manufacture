@@ -203,13 +203,6 @@ export default function LeadTimePage() {
         />
 
         <main className="flex-1 overflow-y-auto min-h-0 px-5 py-4 flex flex-col gap-3.5">
-          <PageAISummary
-            pageId="leadtime"
-            lines={aiLines}
-            filterKey={aiFilterKey}
-            ready={!analysis.loading && !!analysis.data}
-            dataLoading={analysis.loading}
-          />
           <StickyFilterBar>
             <LeadTimeFilterCard
               base={filters}
@@ -219,6 +212,14 @@ export default function LeadTimePage() {
               dims={dims} onDims={setDims}
             />
           </StickyFilterBar>
+
+          <PageAISummary
+            pageId="leadtime"
+            lines={aiLines}
+            filterKey={aiFilterKey}
+            ready={!analysis.loading && !!analysis.data}
+            dataLoading={analysis.loading}
+          />
 
           {/* Tabs — same minimal style as the Overview Tactical tab bar */}
           <div className="border-b border-slate-200 flex items-center gap-5" role="tablist">
