@@ -110,6 +110,13 @@ export default function OutputPage() {
   const [plantYoy, setPlantYoy] = useState<"off" | "yoy">("off");
   const plantPrev = useOutputStats(tf, metric, pick, "plant", { priorYear: true, enabled: plantYoy === "yoy" });
 
+  const cardsLoading = (fgStats.loading && !fgStats.data) || (bulkStats.loading && !bulkStats.data);
+
+  // AI Summary facts — computed from loaded stats; cache key includes metric toggle
+  const aiFilterKey = `${filters.plant}|${filters.startDate}|${filters.endDate}|${filters.period}|${metric}`;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const aiLines = useMemo(() => outputInsightLines(fgStats.data ?? null, bulkStats.data ?? null), [fgStats.data, bulkStats.data]);
+
   if (status === "loading") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F7F8FA]">
@@ -117,13 +124,6 @@ export default function OutputPage() {
       </div>
     );
   }
-
-  const cardsLoading = (fgStats.loading && !fgStats.data) || (bulkStats.loading && !bulkStats.data);
-
-  // AI Summary facts — computed from loaded stats; cache key includes metric toggle
-  const aiFilterKey = `${filters.plant}|${filters.startDate}|${filters.endDate}|${filters.period}|${metric}`;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const aiLines = useMemo(() => outputInsightLines(fgStats.data ?? null, bulkStats.data ?? null), [fgStats.data, bulkStats.data]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#F7F8FA]">
