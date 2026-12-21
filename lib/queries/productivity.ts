@@ -5,7 +5,9 @@ import { fgRows } from "./outputRows";
 import { OUTPUT_PLANT_SQL, periodDateWhere, plantBinds, plantWhere, type QueryFilters } from "./shared";
 
 // E2E per CT_MANUF_E2E row (pcs/mh) and its row filter. Card, sparkline, Metric Trend, plant drivers and chat all use these.
-export const E2E_MH_SQL    = `(UPSTREAM_LEADTIME_IN_HOUR * UPSTREAM_OPERATOR) + (DOWNSTREAM_LEADTIME_IN_HOUR * DOWNSTREAM_OPERATOR)`;
+// COALESCE upstream fields to 0: plants without a Mixing stage (e.g. J6) have null upstream
+// columns → E2E uses downstream manhours only, which is correct for those plants.
+export const E2E_MH_SQL    = `(COALESCE(UPSTREAM_LEADTIME_IN_HOUR, 0) * COALESCE(UPSTREAM_OPERATOR, 0)) + (DOWNSTREAM_LEADTIME_IN_HOUR * DOWNSTREAM_OPERATOR)`;
 export const E2E_ROW_SQL   = `QTY_KEMAS / NULLIF(${E2E_MH_SQL}, 0)`;
 export const E2E_VALID_SQL = `QTY_KEMAS > 0 AND ${E2E_MH_SQL} > 0`;
 
