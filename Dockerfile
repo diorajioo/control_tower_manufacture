@@ -2,13 +2,13 @@
 # One container: Next.js standalone serves the pages, the API routes and Microsoft SSO.
 #   docker build --build-arg NEXT_PUBLIC_BASE_PATH=/ct-manuf -t control-tower:local .
 # Images that reach the cluster are built by CI (.gitlab-ci.yml), never pushed from a laptop.
-FROM node:24.22.1-alpine AS deps
+FROM node:24.24.0-alpine AS deps
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.18.3 --activate
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
-FROM node:24.22.1-alpine AS build
+FROM node:24.24.0-alpine AS build
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.18.3 --activate
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -24,7 +24,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN pnpm build
 
-FROM node:24.22.1-alpine AS run
+FROM node:24.24.0-alpine AS run
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 COPY --from=build --chown=node:node /app/.next/standalone ./
