@@ -25,6 +25,7 @@ import { StickyFilterBar } from "@/components/ui/StickyFilterBar";
 import { type OutputDims } from "@/lib/output/outputDims";
 import { PageAISummary } from "@/components/overview/PageAISummary";
 import { outputInsightLines } from "@/lib/output/outputInsight";
+import { QueryError } from "@/components/ui/error";
 
 // Product attributes shared by FG and Bulk rows; PO, SKU, line, activity, line category and SKU group are not
 // (different POs, codes and lines), so those are dropped when the FG / Bulk toggle changes.
@@ -39,8 +40,15 @@ const DEFAULT_FILTERS: BaseFilters = {
   period:    "YTD",
 };
 
-/** KPI card refetch: old values stay at 45% with a spinner in the top-right corner (components/ui/Loading.tsx). */
-function Refetching({ loading, children }: { loading: boolean; children: React.ReactNode }) {
+/** KPI card refetch: old values stay at 45% with a spinner; error replaces the card with QueryError. */
+function Refetching({ loading, error, children }: { loading: boolean; error?: boolean; children: React.ReactNode }) {
+  if (error) {
+    return (
+      <div className="rounded-lg border border-[#EBEBEB] bg-white h-[150px] flex items-center justify-center">
+        <QueryError compact />
+      </div>
+    );
+  }
   return (
     <div className="relative grid">
       <div className="grid" style={refetchStyle(loading)}>{children}</div>
@@ -181,7 +189,7 @@ export default function OutputPage() {
               ))
             ) : (
               <>
-                <Refetching loading={fgStats.loading}>
+                <Refetching loading={fgStats.loading} error={fgStats.error}>
                   <OutputFGCard
                     metric="fg"
                     qty={fgStats.data?.total ?? 0}
@@ -190,7 +198,7 @@ export default function OutputPage() {
                     noData={!fgStats.data}
                   />
                 </Refetching>
-                <Refetching loading={bulkStats.loading}>
+                <Refetching loading={bulkStats.loading} error={bulkStats.error}>
                   <OutputFGCard
                     metric="bulk"
                     qty={bulkStats.data?.total ?? 0}
@@ -199,7 +207,7 @@ export default function OutputPage() {
                     noData={!bulkStats.data}
                   />
                 </Refetching>
-                <Refetching loading={fgStats.loading}>
+                <Refetching loading={fgStats.loading} error={fgStats.error}>
                   <OutputCountCard
                     metric="fg"
                     skuCount={fgStats.data?.skuCount}
@@ -207,7 +215,7 @@ export default function OutputPage() {
                     noData={!fgStats.data}
                   />
                 </Refetching>
-                <Refetching loading={bulkStats.loading}>
+                <Refetching loading={bulkStats.loading} error={bulkStats.error}>
                   <OutputCountCard
                     metric="bulk"
                     skuCount={bulkStats.data?.skuCount}

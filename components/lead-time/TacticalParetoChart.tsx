@@ -62,7 +62,7 @@ export function TacticalParetoChart({
 }) {
   const [rawStages, setRawStages] = useState<ParetoStageData[] | null>(null);
   const [loading, setLoading] = useState(true);
-  const sort = "pareto" as const;
+  const [sort, setSort] = useState<"pareto" | "sequence">("pareto");
   const [group, setGroup] = useState<"group" | "process">("group");
   const [wip, setWip] = useState<"tahap" | "with-wip">("with-wip");
   const [categoryFilter, setCategoryFilter] = useState<"all" | "VA" | "NNVA" | "UNVA">("all");
@@ -155,7 +155,6 @@ export function TacticalParetoChart({
     let run = 0;
     for (const r of list) { run += r.total; r.cumPct = grand > 0 ? (run / grand) * 100 : 0; }
     return list;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawStages, group, sort, f, onlyActivities, wip, categoryFilter, showExtendedFilters]);
 
   const CumulativeLayer = useCallback(({ bars, innerWidth, innerHeight }: BarCustomLayerProps<ParetoRow>) => {
@@ -227,6 +226,11 @@ export function TacticalParetoChart({
             options={[{ key: "group", label: "Group Process" }, { key: "process", label: "Process" }]}
             value={group}
             onChange={setGroup}
+          />
+          <SegmentedToggle<"pareto" | "sequence">
+            options={[{ key: "pareto", label: "Pareto" }, { key: "sequence", label: "Sequence" }]}
+            value={sort}
+            onChange={setSort}
           />
         </div>
         <div className="flex items-center gap-2 shrink-0 flex-wrap">

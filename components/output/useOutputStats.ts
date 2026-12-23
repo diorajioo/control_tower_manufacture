@@ -1,9 +1,10 @@
 "use client";
 
 import { withBase } from "@/lib/basePath";
-import { useState, useEffect } from "react";
+import { useMemo } from "react";
 import { outputParams, priorYearParams, type OutputPick, type OutputPickDim } from "@/components/output/outputPick";
 import { type TacticalFilters } from "@/components/tactical/types";
+import { useApiQuery, type ApiQueryState } from "@/components/ui/error";
 
 export interface OutputStats {
   total: number; prevTotal: number; trend: number | null; theoretical: number | null;
@@ -16,22 +17,20 @@ export function useOutputStats(
   filters: TacticalFilters, metric: "fg" | "bulk", pick: OutputPick | null, own: OutputPickDim | OutputPickDim[],
   /** priorYear: same request one year back (vs Last year); enabled false = no fetch, data null */
   opts: { priorYear?: boolean; enabled?: boolean } = {},
-) {
+): ApiQueryState<OutputStats> {
   const { priorYear = false, enabled = true } = opts;
-  let params = outputParams(filters, pick, own);
-  params.set("metric", metric);
-  if (priorYear) params = priorYearParams(params);
-  const url = enabled ? withBase(`/api/dashboard/output-stats?${params}`) : "";
-  const [state, setState] = useState<{ url: string; data: OutputStats | null; loading: boolean }>({ url: "", data: null, loading: enabled });
-  useEffect(() => {
-    if (!url) { setState({ url: "", data: null, loading: false }); return; }
-    let cancelled = false;
-    setState((s) => ({ ...s, loading: true }));
-    fetch(url)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: OutputStats | null) => { if (!cancelled) setState({ url, data: d, loading: false }); })
-      .catch(() => { if (!cancelled) setState({ url, data: null, loading: false }); });
-    return () => { cancelled = true; };
-  }, [url]);
-  return state;
+
+  const url = useMemo(() => {
+    if (!enabled) return "";
+    let params = outputParams(filters, pick, own);
+    params.set("metric", metric);
+    if (priorYear) params = priorYearParams(params);
+    return withBase(`/api/dashboard/output-stats?${params}`);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, metric, priorYear, filters.plant, filters.startDate, filters.endDate, filters.period,
+      // outputParams serialises pick + own into the URL string — URL change = new fetch
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      JSON.stringify(pick), JSON.stringify(own), JSON.stringify(filters.out)]);
+
+  return useApiQuery<OutputStats>(url);
 }
